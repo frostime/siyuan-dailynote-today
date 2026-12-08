@@ -1,7 +1,7 @@
 ---
 name: Daily-note lifecycle and duplicate handling
 description: Daily-note startup/open/status flows, notebook state, custom attributes, sync duplicate detection, and duplicate handling methods.
-updated: 2026-06-04
+updated: 2026-12-09
 scope:
   - /src/index.ts
   - /src/global-status.ts
@@ -78,18 +78,21 @@ DailyNoteTodayPlugin.onload()
 | Toolbar left click | Show notebooks; click opens/creates today's daily note in that notebook. `/src/components/toolbar-menu.ts` |
 | Startup auto-open | Opens default notebook's daily note when `OpenOnStart` is true. `/src/func/dailynote/open-dn.ts` |
 | Alt+5 replacement | Optional command opens default notebook's daily note and tries reservation insertion. `/src/index.ts` |
+| Daily Note View create | Creates the selected date's daily note. `/src/func/dailynote-view/resolver.ts` |
 | Move block/doc | Creates today's daily note with `createDocWithMd` when target daily note does not exist. `/src/func/move.ts` |
 
 Open/create rules:
 
 ```txt
 openDiary(notebook)
-→ serverApi.createDailyNote(notebook.id, appId)
-→ notebook.dailyNoteDocId = result.id
+→ createDailyNote(notebook)                  // src/func/dailynote/create-dn.ts
+→ notebook.dailyNoteDocId = docId            // only after creation succeeds
 → open document by desktop openTab or mobile openMobileFileById
 ```
 
-`createDailyNote` relies on SiYuan kernel daily-note behavior. `createDiary` exists for flows that need to create by hpath directly and then explicitly calls `setCustomDNAttr`.
+`/src/func/dailynote/create-dn.ts` owns daily-note creation for open and Daily Note View flows. It calls `/api/filetree/createDailyNote` with the notebook and the current instance `app`. Today omits `date`, preserving the real current time; other dates pass `YYYY-MM-DD`, and the kernel renders templates at that date's local midnight. It does not pre-check hpath, render templates, write attributes, or branch on kernel version.
+
+Document reuse, template rendering (including document-level attributes), and `custom-dailynote-YYYYMMDD` repair on reuse are kernel-owned. `createDiary` remains for `move.ts`, which creates by hpath with an empty body and explicitly calls `setCustomDNAttr`.
 
 ## Status Refresh
 

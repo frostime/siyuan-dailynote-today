@@ -7,6 +7,7 @@
  * @Description  : 
  */
 export * from './basic';
+export * from './create-dn';
 export * from './open-dn';
 export * from './handle-duplicate';
 export * from './dn-attr';

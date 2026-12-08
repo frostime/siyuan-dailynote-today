@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 最低支持的思源版本提升至 3.8.7
+
+### Fixed
+
+- 创建非当天日记时，模板中的 `now` 改用目标日期（时刻为 00:00）；今天仍保留真实当前时刻
+- 新建日记补齐模板定义的文档级属性，不再只渲染正文
+
 ## [1.10.0] - 2026-10-03
 
 ### Added

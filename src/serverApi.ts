@@ -33,13 +33,13 @@ export async function createDocWithMd(notebookId: NotebookId, path: string, mark
     return request(url, data);
 }
 
-interface ICreateDNResult {
-    id: BlockId;
-}
-
-export async function createDailyNote(notebookId: NotebookId, app: string): Promise<ICreateDNResult> {
+export async function createDailyNote(notebookId: NotebookId, date: string | undefined, app: string): Promise<IWebSocketData> {
     let url = '/api/filetree/createDailyNote';
-    return request(url, { notebook: notebookId, app: app });
+    return fetchSyncPost(url, {
+        notebook: notebookId,
+        app: app,
+        ...(date ? { date } : {}),
+    });
 }
 
 export async function getNotebookConf(notebookId: NotebookId) {
