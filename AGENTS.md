@@ -10,9 +10,9 @@ Plugin Publish: Based on `.github/workflows/deploy.yml`, triggered by git tag `v
 
 **Agent Document**:
 
-Read `.sspec/project.md` before project-specific work on cold start.
+Read `.dev/project.md` before project-specific work on cold start.
 
-Read `.dev/docs/` for project-wise development document.
+Use `.dev/docs/index.md` to find the developer documentation for the behavior being changed.
 
 **Change Based Development**:
 

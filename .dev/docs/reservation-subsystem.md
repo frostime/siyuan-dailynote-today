@@ -1,25 +1,21 @@
 ---
 name: Reservation subsystem
 description: Reservation block contracts, date parsing, retrieval insertion, settings, and Dock behavior.
-updated: 2026-10-03
+updated: 2026-12-09
 scope:
-  - /src/index.ts
-  - /src/func/index.ts
-  - /src/func/reserve/**
-  - /src/func/move.ts
-  - /src/global-status.ts
-  - /src/serverApi.ts
-  - /src/components/gutter-menu.ts
-  - /src/components/dock-reserve.svelte
-  - /src/components/list-item.svelte
-  - /src/components/setting-gui.svelte
+  - src/index.ts
+  - src/func/index.ts
+  - src/func/reserve/**
+  - src/func/move.ts
+  - src/global-status.ts
+  - src/serverApi.ts
+  - src/components/gutter-menu.ts
+  - src/components/dock-reserve.svelte
+  - src/components/list-item.svelte
+  - src/components/setting-gui.svelte
 ---
 
 # Reservation subsystem
-
-<!-- MUST update 'updated' field when modifying.
-Structure: start with Overview, then invent sections that fit the content.
-See write-spec-doc SKILL for examples and style guide. -->
 
 ## Overview
 
@@ -29,24 +25,24 @@ Primary implementation:
 
 | Concern | Source |
 |---|---|
-| Reservation commands and hotkeys | `/src/index.ts` |
-| Gutter menu entries | `/src/components/gutter-menu.ts` |
-| Date parsing and reservation attrs | `/src/func/reserve/reserve.ts` |
-| Query and insertion orchestration | `/src/func/reserve/index.ts` |
-| Retrieval block format | `/src/func/reserve/retrieve.ts` |
-| Dock reservation list | `/src/components/dock-reserve.svelte`, `/src/components/list-item.svelte` |
-| Settings UI | `/src/components/setting-gui.svelte` |
+| Reservation commands and hotkeys | `src/index.ts` |
+| Gutter menu entries | `src/components/gutter-menu.ts` |
+| Date parsing and reservation attrs | `src/func/reserve/reserve.ts` |
+| Query and insertion orchestration | `src/func/reserve/index.ts` |
+| Retrieval block format | `src/func/reserve/retrieve.ts` |
+| Dock reservation list | `src/components/dock-reserve.svelte`, `src/components/list-item.svelte` |
+| Settings UI | `src/components/setting-gui.svelte` |
 
 ## Core Contracts
 
 | Contract | Meaning | Source |
 |---|---|---|
-| Reservation identity | Reserved blocks have `custom-reservation=YYYYMMDD`. | `/src/func/reserve/reserve.ts`, `/src/func/reserve/index.ts` |
-| User-visible marker | Reserved blocks also get `memo="<localized reservation label> YYYYMMDD"`. | `/src/func/reserve/reserve.ts` |
-| Cancellation | Cancel reservation clears `custom-reservation` and `memo`. | `/src/func/reserve/reserve.ts` |
-| Retrieval block marker | Inserted reservation summary block has attrs `name=Reservation` and `breadcrumb=true`. | `/src/func/reserve/retrieve.ts` |
-| Today query | Today's reservations are blocks whose `custom-reservation` equals local date `strftime('%Y%m%d', datetime('now', 'localtime'))`. | `/src/func/reserve/retrieve.ts` |
-| Future query | Future reservations are blocks whose `custom-reservation` is greater than or equal to local today. | `/src/func/reserve/retrieve.ts` |
+| Reservation identity | Reserved blocks have `custom-reservation=YYYYMMDD`. | `src/func/reserve/reserve.ts`, `src/func/reserve/index.ts` |
+| User-visible marker | Reserved blocks also get `memo="<localized reservation label> YYYYMMDD"`. | `src/func/reserve/reserve.ts` |
+| Cancellation | Cancel reservation clears `custom-reservation` and `memo`. | `src/func/reserve/reserve.ts` |
+| Retrieval block marker | Inserted reservation summary block has attrs `name=Reservation` and `breadcrumb=true`. | `src/func/reserve/retrieve.ts` |
+| Today query | Today's reservations are blocks whose `custom-reservation` equals local date `strftime('%Y%m%d', datetime('now', 'localtime'))`. | `src/func/reserve/retrieve.ts` |
+| Future query | Future reservations are blocks whose `custom-reservation` is greater than or equal to local today. | `src/func/reserve/retrieve.ts` |
 
 ## User Entry Points
 
@@ -101,7 +97,7 @@ updateDocReservation(docId, refresh)
 → else: retv.insert()
 ```
 
-`updateTodayReservation()` returns `false` when the notebook does not currently carry `dailyNoteDocId`. That field is populated by notebook query/open/create flows in the daily-note subsystem.
+`updateTodayReservation()` returns `false` when the notebook does not currently carry `dailyNoteDocId`. `queryNotebooks()` sets it when it finds today's document, and `openDiary()` sets it after opening or creating today's note. Daily Note View creation returns the new document ID without setting it.
 
 ## Retrieval Formats
 
@@ -122,7 +118,7 @@ Existing retrieval block detection searches for blocks under the destination doc
 
 ## Dock Behavior
 
-`/src/components/dock-reserve.svelte` displays reservations grouped by date.
+`src/components/dock-reserve.svelte` displays reservations grouped by date.
 
 Flow:
 
@@ -138,22 +134,22 @@ Dock quirks:
 
 | Quirk | Source |
 |---|---|
-| The Dock query starts from local today minus two days, not strictly future-only. | `/src/components/dock-reserve.svelte` |
-| Empty/deleted reservation block IDs are filtered from display after the content query. | `/src/components/dock-reserve.svelte` |
-| Date sections can open a floating block panel for all blocks in that date group. | `/src/components/list-item.svelte` |
-| Today's section is visually highlighted. | `/src/components/list-item.svelte` |
+| The Dock query starts from local today minus two days, not strictly future-only. | `src/components/dock-reserve.svelte` |
+| Empty/deleted reservation block IDs are filtered from display after the content query. | `src/components/dock-reserve.svelte` |
+| Date sections can open a floating block panel for all blocks in that date group. | `src/components/list-item.svelte` |
+| Today's section is visually highlighted. | `src/components/list-item.svelte` |
 
 ## Settings
 
 | Setting | Effect | Source |
 |---|---|---|
-| `EnableReserve` | Enables reserve/cancel menu and hotkey behavior. | `/src/index.ts`, `/src/components/gutter-menu.ts` |
-| `EnableResvDock` | Adds reservation Dock tab after settings load. | `/src/index.ts` |
-| `PopupReserveDialog` | Shows confirmation/date-picker dialog before setting attrs. | `/src/func/reserve/reserve.ts` |
-| `AutoMatchReservationDate` | Enables parsing dates from block text. When disabled, forces `PopupReserveDialog` on and requires a manually selected date. | `/src/global-status.ts`, `/src/func/reserve/reserve.ts` |
-| `ResvEmbedAt` | Controls top/bottom insertion of retrieval block. | `/src/func/reserve/index.ts`, `/src/func/reserve/retrieve.ts` |
-| `RetvType` | Chooses embed/link/ref retrieval format. | `/src/func/reserve/index.ts`, `/src/func/reserve/retrieve.ts` |
-| `HighlightResv` | Highlights Dock icon when today's reservations exist. | `/src/func/index.ts` |
+| `EnableReserve` | Enables reserve/cancel menu and hotkey behavior. | `src/index.ts`, `src/components/gutter-menu.ts` |
+| `EnableResvDock` | Adds reservation Dock tab after settings load. | `src/index.ts` |
+| `PopupReserveDialog` | Shows confirmation/date-picker dialog before setting attrs. | `src/func/reserve/reserve.ts` |
+| `AutoMatchReservationDate` | Enables parsing dates from block text. When disabled, forces `PopupReserveDialog` on and requires a manually selected date. | `src/global-status.ts`, `src/func/reserve/reserve.ts` |
+| `ResvEmbedAt` | Controls top/bottom insertion of retrieval block. | `src/func/reserve/index.ts`, `src/func/reserve/retrieve.ts` |
+| `RetvType` | Chooses embed/link/ref retrieval format. | `src/func/reserve/index.ts`, `src/func/reserve/retrieve.ts` |
+| `HighlightResv` | Highlights Dock icon when today's reservations exist. | `src/func/index.ts` |
 
 ## Cross-subsystem Dependency
 

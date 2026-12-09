@@ -3,22 +3,18 @@ name: Daily-note lifecycle and duplicate handling
 description: Daily-note startup/open/status flows, notebook state, custom attributes, sync duplicate detection, and duplicate handling methods.
 updated: 2026-12-09
 scope:
-  - /src/index.ts
-  - /src/global-status.ts
-  - /src/global-notebooks.ts
-  - /src/func/index.ts
-  - /src/func/misc.ts
-  - /src/func/dailynote/**
-  - /src/serverApi.ts
-  - /src/components/toolbar-menu.ts
-  - /src/components/set-past-dn-attr.ts
+  - src/index.ts
+  - src/global-status.ts
+  - src/global-notebooks.ts
+  - src/func/index.ts
+  - src/func/misc.ts
+  - src/func/dailynote/**
+  - src/serverApi.ts
+  - src/components/toolbar-menu.ts
+  - src/components/set-past-dn-attr.ts
 ---
 
 # Daily-note lifecycle and duplicate handling
-
-<!-- MUST update 'updated' field when modifying.
-Structure: start with Overview, then invent sections that fit the content.
-See write-spec-doc SKILL for examples and style guide. -->
 
 ## Overview
 
@@ -28,58 +24,40 @@ Primary implementation:
 
 | Concern | Source |
 |---|---|
-| Plugin lifecycle and timers | `/src/index.ts` |
-| Settings | `/src/global-status.ts` |
-| Runtime notebook registry | `/src/global-notebooks.ts` |
-| Startup/sync routine | `/src/func/index.ts` |
-| Notebook query and hpath lookup | `/src/func/misc.ts` |
-| Daily-note operations | `/src/func/dailynote/*` |
-| SiYuan kernel API calls | `/src/serverApi.ts` |
+| Plugin lifecycle and timers | `src/index.ts` |
+| Settings | `src/global-status.ts` |
+| Runtime notebook registry | `src/global-notebooks.ts` |
+| Startup/sync routine | `src/func/index.ts` |
+| Notebook query and hpath lookup | `src/func/misc.ts` |
+| Daily-note operations | `src/func/dailynote/*` |
+| SiYuan kernel API calls | `src/serverApi.ts` |
 
 ## Core Contracts
 
 | Contract | Meaning | Source |
 |---|---|---|
-| `Notebook` runtime enrichment | SiYuan notebook objects are enriched with `dailynoteSprig`, `dailynoteHpath`, and sometimes `dailyNoteDocId`. | `/src/func/misc.ts`, `/src/types/index.d.ts` |
-| Default notebook | `settings.DefaultNotebook` is a notebook ID; empty means the first open non-guide notebook returned by SiYuan. | `/src/global-notebooks.ts` |
-| Daily-note identity | A daily-note document has custom attribute `custom-dailynote-YYYYMMDD=YYYYMMDD`. | `/src/func/dailynote/dn-attr.ts` |
-| Today's daily-note lookup | Query document blocks joined with attributes matching today's `custom-dailynote-YYYYMMDD` and notebook box. | `/src/func/dailynote/basic.ts` |
-| Daily-note hpath | Computed from notebook daily-note Sprig template through SiYuan `/api/template/renderSprig`. | `/src/func/dailynote/basic.ts`, `/src/func/misc.ts` |
-| Fallback daily-note path template | `/daily note/{{now | date "2006/01"}}/{{now | date "2006-01-02"}}` when notebook config has no daily-note save path. | `/src/func/misc.ts` |
+| `Notebook` runtime enrichment | SiYuan notebook objects are enriched with `dailynoteSprig`, `dailynoteHpath`, and sometimes `dailyNoteDocId`. | `src/func/misc.ts`, `src/types/index.d.ts` |
+| Default notebook | `settings.DefaultNotebook` is a notebook ID; empty means the first open non-guide notebook returned by SiYuan. | `src/global-notebooks.ts` |
+| Daily-note identity | A daily-note document has custom attribute `custom-dailynote-YYYYMMDD=YYYYMMDD`. | `src/func/dailynote/dn-attr.ts` |
+| Today's daily-note lookup | Query document blocks joined with attributes matching today's `custom-dailynote-YYYYMMDD` and notebook box. | `src/func/dailynote/basic.ts` |
+| Daily-note hpath | Computed from notebook daily-note Sprig template through SiYuan `/api/template/renderSprig`. | `src/func/dailynote/basic.ts`, `src/func/misc.ts` |
+| Fallback daily-note path template | `/daily note/{{now | date "2006/01"}}/{{now | date "2006-01-02"}}` when notebook config has no daily-note save path. | `src/func/misc.ts` |
 
 ## Startup Flow
 
-```txt
-DailyNoteTodayPlugin.onload()
-→ set global app/plugin/i18n/mobile flags
-→ settings.setPlugin(plugin)
-→ initPluginUI()
-→ Promise.all(settings.load(), notebooks.init())
-→ toggleDnHotkey(settings.ReplaceAlt5Hotkey)
-→ initBlockIconClickEvent()
-→ startUpdateOnNextDay()
-→ subscribe EventUpdateAll
-→ RoutineEventHandler.onPluginLoad()
-```
+`DailyNoteTodayPlugin.onload()` loads settings and initializes the notebook registry before handing startup behavior to `RoutineEventHandler.onPluginLoad()` in `src/func/index.ts`. The handler needs the default notebook and any known `dailyNoteDocId` to coordinate auto-open, reservation insertion, and duplicate detection.
 
-`notebooks.init()` retries `queryNotebooks()` up to 5 times because SiYuan notebooks may not be ready at plugin load. `queryNotebooks()`:
-
-1. Calls `/api/notebook/lsNotebooks` through `/src/serverApi.ts`.
-2. Removes closed notebooks and built-in guide notebooks.
-3. Loads each notebook's daily-note Sprig template.
-4. Renders today's hpath.
-5. Queries today's `custom-dailynote-YYYYMMDD` document and fills `dailyNoteDocId` when found.
-6. Ensures an icon fallback.
+Notebook discovery can run before SiYuan notebooks are ready. `src/global-notebooks.ts` owns initialization retries.
 
 ## Open/Create Flow
 
 | Entry point | Behavior |
 |---|---|
-| Toolbar left click | Show notebooks; click opens/creates today's daily note in that notebook. `/src/components/toolbar-menu.ts` |
-| Startup auto-open | Opens default notebook's daily note when `OpenOnStart` is true. `/src/func/dailynote/open-dn.ts` |
-| Alt+5 replacement | Optional command opens default notebook's daily note and tries reservation insertion. `/src/index.ts` |
-| Daily Note View create | Creates the selected date's daily note. `/src/func/dailynote-view/resolver.ts` |
-| Move block/doc | Creates today's daily note with `createDocWithMd` when target daily note does not exist. `/src/func/move.ts` |
+| Toolbar left click | Show notebooks; click opens/creates today's daily note in that notebook. `src/components/toolbar-menu.ts` |
+| Startup auto-open | Opens default notebook's daily note when `OpenOnStart` is true. `src/func/dailynote/open-dn.ts` |
+| Alt+5 replacement | Optional command opens default notebook's daily note and tries reservation insertion. `src/index.ts` |
+| Daily Note View create | Creates the selected date's daily note through `createDailyNote`; view modes and UI contracts live in [daily-note-view.md](daily-note-view.md). `src/func/dailynote-view/resolver.ts` |
+| Move block/doc | Creates today's daily note with `createDocWithMd` when target daily note does not exist. `src/func/move.ts` |
 
 Open/create rules:
 
@@ -90,9 +68,15 @@ openDiary(notebook)
 → open document by desktop openTab or mobile openMobileFileById
 ```
 
-`/src/func/dailynote/create-dn.ts` owns daily-note creation for open and Daily Note View flows. It calls `/api/filetree/createDailyNote` with the notebook and the current instance `app`. Today omits `date`, preserving the real current time; other dates pass `YYYY-MM-DD`, and the kernel renders templates at that date's local midnight. It does not pre-check hpath, render templates, write attributes, or branch on kernel version.
+`src/func/dailynote/create-dn.ts` owns daily-note creation for open and Daily Note View flows. It calls `/api/filetree/createDailyNote` with the notebook and the current instance `app`. Today omits `date`, preserving the real current time; other dates pass `YYYY-MM-DD`, and the kernel renders templates at that date's local midnight. It does not pre-check hpath, render templates, write attributes, or branch on kernel version.
 
-Document reuse, template rendering (including document-level attributes), and `custom-dailynote-YYYYMMDD` repair on reuse are kernel-owned. `createDiary` remains for `move.ts`, which creates by hpath with an empty body and explicitly calls `setCustomDNAttr`.
+The kernel owns template rendering, document attributes, and reuse:
+
+- Today omits `date` and reuses by the configured daily-note path; it does not search moved notes by date attribute.
+- Other dates pass `date` and can reuse a date-attribute match at another path.
+- Reuse repairs a missing daily-note date attribute, but does not reapply the content template.
+
+`createDiary` remains a separate path for `move.ts`: it creates an empty document by hpath and explicitly calls `setCustomDNAttr`.
 
 ## Status Refresh
 
@@ -112,10 +96,10 @@ Document reuse, template rendering (including document-level attributes), and `c
 
 | Constraint | Source |
 |---|---|
-| `OpenOnStart` is false | `/src/global-status.ts`, `/src/func/index.ts` |
-| Mobile frontend and `DisableAutoCreateOnMobile` is true | `/src/func/dailynote/open-dn.ts` |
-| Current window path starts with `/stage/build/app/window.html` | `/src/func/dailynote/open-dn.ts` |
-| No notebook is available | `/src/func/dailynote/open-dn.ts` |
+| `OpenOnStart` is false | `src/global-status.ts`, `src/func/index.ts` |
+| Mobile frontend and `DisableAutoCreateOnMobile` is true | `src/func/dailynote/open-dn.ts` |
+| Current window path starts with `/stage/build/app/window.html` | `src/func/dailynote/open-dn.ts` |
+| No notebook is available | `src/func/dailynote/open-dn.ts` |
 
 ## Duplicate Daily-note Handling
 
@@ -141,11 +125,13 @@ Duplicate scope:
 
 | Scope rule | Source |
 |---|---|
-| Only default notebook is checked. | `/src/func/dailynote/handle-duplicate.ts` |
-| Documents are duplicates when multiple docs exist at default notebook's current `dailynoteHpath`. | `/src/func/dailynote/handle-duplicate.ts` |
-| Duplicate query de-duplicates repeated block IDs before handling. | `/src/func/dailynote/handle-duplicate.ts` |
-| The earliest-created document is the main daily note. | `/src/func/dailynote/handle-duplicate.ts` |
-| Different ancestor paths are detected and shown as a warning in the dialog. | `/src/func/dailynote/handle-duplicate.ts` |
+| Only default notebook is checked. | `src/func/dailynote/handle-duplicate.ts` |
+| Documents are duplicates when multiple docs exist at default notebook's current `dailynoteHpath`. | `src/func/dailynote/handle-duplicate.ts` |
+| Duplicate query de-duplicates repeated block IDs before handling. | `src/func/dailynote/handle-duplicate.ts` |
+| The earliest-created document is the main daily note. | `src/func/dailynote/handle-duplicate.ts` |
+| Different ancestor paths are detected and shown as a warning in the dialog. | `src/func/dailynote/handle-duplicate.ts` |
+
+This sync check is hpath-based, unlike the view's notebook/date-attribute grouping described in [Daily Note View](daily-note-view.md). A same-date document stored at another path is not part of this check.
 
 Handling methods:
 
@@ -161,7 +147,7 @@ After a handler succeeds or fails, the plugin opens the main daily note.
 
 ## Past Daily-note Attribute Repair
 
-The compatibility UI in `/src/components/set-past-dn-attr.ts` fills missing `custom-dailynote-YYYYMMDD` attributes for historical daily notes.
+The compatibility UI in `src/components/set-past-dn-attr.ts` fills missing `custom-dailynote-YYYYMMDD` attributes for historical daily notes.
 
 Flow:
 

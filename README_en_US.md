@@ -109,11 +109,12 @@ At 0 o'clock the plug-in will automatically chime in and update the status of yo
 
 Click "Open Daily Note View" from the top-bar menu to open a dedicated view for Daily Notes across dates and notebooks.
 
-- Supports Today, Three days, Notebooks, Week, and Month views.
-- Multi-lane note mode shows multiple dates or notebooks horizontally inside one tab, avoiding repeated normal document tabs.
-- Week/Month are status views: Week shows notebook × date status; Month lists notebooks with daily notes inside date cells.
+- Content mode offers Single day and Timeline: compare notebooks on one date, or browse dates in one notebook.
+- Timeline shows 1, 2, 3, or 5 dates. Choose Daily to include missing dates, or Existing only to skip dates without notes.
+- Calendar offers Week, Month, and Year. Week and Month show note availability; Year lets you select a month.
+- Click a notebook tag to enter its daily note, or click an empty area of a date cell to open that date's view/create dialog.
 - Browsing a missing daily note does not create a document; only the "Create Daily Note" button writes.
-- Duplicate daily notes for the same date and notebook are marked, with entries to open duplicate documents.
+- Duplicate notes for the same date and notebook share one conflict lane. It shows the earliest-created document by default and offers actions to open the others.
 - The Daily Note View lane minimum width can be configured in Settings → Daily Note.
 
 ### 4. Right click the icon, quickly configuration.
