@@ -1,7 +1,7 @@
 # Project Context
 
 **Name**: siyuan-dailynote-today
-**Description**: SiYuan plugin for Daily Note workflows: auto/open today's daily note, reservation blocks, duplicate daily-note handling, and moving blocks/docs into today's daily note.
+**Description**: SiYuan plugin for Daily Note workflows: open today's note, browse notes by date and notebook, reserve blocks, handle duplicate notes, and move blocks/docs into today's note.
 **Repo**: https://github.com/frostime/siyuan-dailynote-today
 
 ## Tech Stack
@@ -28,10 +28,6 @@
 | `vite.config.ts` | Build, dev output, static copy, zip packaging |
 
 ## Conventions
-<!-- MUST be one-liners. Coding rules that apply across ALL work in this project.
-If a convention needs multi-paragraph explanation → write a spec-doc.
-Examples: "snake_case for Python, camelCase for JS", "All API routes: /api/v1/*",
-"Never commit .env files", "Prefer composition over inheritance" -->
 
 - Use `@/` alias for imports from `src/`.
 - Treat `src/i18n/*.yaml` as source; generated JSON belongs in build output.
@@ -43,10 +39,6 @@ Examples: "snake_case for Python, camelCase for JS", "All API routes: /api/v1/*"
 - Build outputs are `dev/`, `dist/`, and `package.zip`; do not treat them as source.
 
 ## Docs Index
-<!-- Quick reference to docs in `.dev/docs/`. -->
 
-- [Glossary](docs/glossary.md) — Chinese-English terminology map for project-specific daily-note, notebook, reservation, duplicate-handling, and build terms.
-- [Daily-note lifecycle and duplicate handling](docs/daily-note-lifecycle-and-duplicate-handling.md) — Daily-note startup/open/status flows, notebook state, custom attributes, sync duplicate detection, and duplicate handling methods.
-- [Reservation subsystem](docs/reservation-subsystem.md) — Reservation block contracts, date parsing, retrieval insertion, settings, and Dock behavior.
-- [Protyle integration and parameter behavior](docs/protyle-integration.md) — Read when changing the embedded Daily Note editor or its scrolling. Covers the selected Protyle options, typewriter-mode bottom space, DOM scroll ownership, and upstream compatibility checks.
+Start with [the developer documentation index](docs/index.md). It routes changes to the lifecycle, view interaction, reservation, Protyle, release, and terminology references.
 
