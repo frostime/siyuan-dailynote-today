@@ -17,6 +17,7 @@ import * as utils from '@/utils';
 import { i18n, isMobile } from '@/utils';
 
 import { setCustomDNAttr } from './dn-attr';
+import { createDailyNote } from './create-dn';
 
 
 export async function createDiary(notebook: Notebook, todayDiaryHpath: string) {
@@ -50,25 +51,21 @@ export async function openDoc(docId: DocumentId) {
  * @param notebook_index 笔记本的 index
  */
 export async function openDiary(notebook: Notebook) {
-    let appId = utils.app.appId;
-    let dailynote = await serverApi.createDailyNote(notebook.id, appId);
-    if (dailynote) {
-        notebook.dailyNoteDocId = dailynote?.id;
-    }
+    const docId = await createDailyNote(notebook);
+    notebook.dailyNoteDocId = docId;
     showMessage(`${i18n.Open}: ${notebook.name}`, 2000, 'info');
     //打开文档
     if (isMobile === true) {
-        openMobileFileById(utils.app, dailynote.id, ['cb-get-all']);
+        openMobileFileById(utils.app, docId, ['cb-get-all']);
     } else {
         openTab({
             app: utils.app,
             doc: {
-                id: dailynote.id,
+                id: docId,
                 zoomIn: false
             }
         });
     }
-    // setCustomDNAttr(dailynote.id); // 内核会自动添加
 }
 
 

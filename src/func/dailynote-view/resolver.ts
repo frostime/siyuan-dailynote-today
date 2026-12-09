@@ -1,8 +1,9 @@
-import { createDailynote, getDailynoteHpath, searchDailynote } from "@frostime/siyuan-plugin-kits";
+import { getDailynoteHpath, searchDailynote } from "@frostime/siyuan-plugin-kits";
 import type { Block as KitBlock } from "@frostime/siyuan-plugin-kits";
 
 import * as serverApi from "@/serverApi";
-import { app, repeatRun } from "@/utils";
+import { createDailyNote } from "@/func/dailynote/create-dn";
+import { repeatRun } from "@/utils";
 import { dateKey } from "./state";
 
 export type ExistingTimelineWindow = {
@@ -128,8 +129,7 @@ function normalizeDailyNoteDocs(result: KitBlock | KitBlock[] | null | undefined
 // ── Daily Note creation ──────────────────────────────────────────────────────
 
 export async function createDailyNoteCell(notebook: Notebook, date: Date): Promise<DailyNoteCell | null> {
-    const docId = await createDailynote(notebook.id, date, { appId: app.appId });
-    if (!docId) return null;
+    const docId = await createDailyNote(notebook, date);
 
     const resolved = await repeatRun(async () => {
         try {
