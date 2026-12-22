@@ -1,266 +1,433 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte";
-    import { listDailynote } from "@frostime/siyuan-plugin-kits";
-    import type { DailyNoteIndexEntry } from "@/func/dailynote-view/resolver";
-    import { createDailyNoteCell } from "@/func/dailynote-view/resolver";
-    import { dateKey, normalizeDate, todayDate, visibleNotebooks } from "@/func/dailynote-view/state";
     import { showMessage } from "siyuan";
+    import {
+        addDays,
+        buildCellFromIndexDocs,
+        buildMonthGridCells,
+        buildWeekDates,
+        createDailyNoteCell,
+        createLane,
+        dateKey,
+        listDailyNoteIndex,
+        monthKey,
+        notebookAccentColor,
+        startOfWeek,
+        todayDate,
+        visibleNotebooks,
+        weekdayBadgeLabel,
+    } from "@/func/dailynote-view";
+    import type { DailyNoteDateMap, DailyNoteIndexEntry } from "@/func/dailynote-view";
     import { i18n } from "@/utils";
+    import DailyNoteLane from "./daily-note-lane.svelte";
 
-    type CalendarDocs = Map<string, Map<NotebookId, number>>;
-    type CalendarNotebookEntry = { notebook: Notebook; count: number };
-    type CalendarCell = { date: Date; entries: CalendarNotebookEntry[] };
+    type CalendarNotebookEntry = { notebook: Notebook; docs: DailyNoteIndexEntry[] };
+    type CalendarCell = { date: Date; key: string; inMonth: boolean; entries: CalendarNotebookEntry[] };
 
-    const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const WEEKDAYS_ZH = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-    export let span: DailyNoteViewSpan;
-    export let anchorDate: Date;
+    export let app: any;
+    export let span: DailyNoteViewSpan = 'month';
+    export let anchorDate: Date = todayDate();
+    export let filterNotebookId: NotebookId | 'all' = 'all';
+    export let drawerWidth = 420;
+    export let openLaneCount = 1;
+    export let peek: DailyNoteViewCalendarPeek = null;
+    export let statusRevision = 0;
 
     const dispatch = createEventDispatcher<{
-        selectDate: { date: Date; notebookId: NotebookId; cell?: DailyNoteCell };
+        backToWorkspace: void;
+        span: DailyNoteViewSpan;
+        navigate: number;
+        today: void;
         selectMonth: Date;
+        filterNotebook: NotebookId | 'all';
+        peek: DailyNoteViewCalendarPeek;
+        drawerWidth: number;
+        openInWorkspace: { date: Date; notebook: Notebook; split: boolean; cell?: DailyNoteCell };
+        created: void;
     }>();
 
-    let cells: Date[] = [];
-    let notebooks: Notebook[] = [];
-    let docsByDate: CalendarDocs = new Map();
-    let refreshKey = '';
-    let refreshGeneration = 0;
+    let notebooks: Notebook[] = visibleNotebooks();
+    let indexMap: DailyNoteDateMap = new Map();
     let loading = false;
-    let dialogDate: Date | null = null;
+    let queryGeneration = 0;
+    let lastQueryKey = '';
     let creatingNotebookId: NotebookId | null = null;
+    let draggingDrawer = false;
 
-    // Keep these dependencies explicit: Svelte does not track docsByDate when it is
-    // only read inside a template helper, so async query results would not repaint cells.
-    $: calendarCells = buildCalendarCells(cells, notebooks, docsByDate);
-    $: dialogEntries = buildDialogEntries(dialogDate, notebooks, docsByDate);
+    $: isZh = (window?.siyuan?.config?.lang || 'zh_CN').startsWith('zh');
+    $: weekdays = isZh ? WEEKDAYS_ZH : WEEKDAYS_EN;
+    $: todayKey = dateKey(todayDate());
 
-    // ── Calendar geometry ────────────────────────────────────────────────────
+    $: rawDates = span === 'year'
+        ? []
+        : span === 'week'
+            ? buildWeekDates(anchorDate).map((date) => ({ date, key: dateKey(date), inMonth: true }))
+            : buildMonthGridCells(anchorDate.getFullYear(), anchorDate.getMonth()).map((cell) => ({
+                date: cell.date,
+                key: cell.key,
+                inMonth: cell.inMonth,
+            }));
 
-    function startOfWeek(date: Date): Date {
-        const start = normalizeDate(date);
-        const day = start.getDay() || 7;
-        start.setDate(start.getDate() - day + 1);
-        return start;
+    $: periodLabel = (() => {
+        if (span === 'week') {
+            const start = startOfWeek(anchorDate);
+            return `${dateKey(start)} ~ ${dateKey(addDays(start, 6))}`;
+        }
+        if (span === 'month') return monthKey(anchorDate);
+        return `${anchorDate.getFullYear()}`;
+    })();
+
+    $: isCurrentPeriod = (() => {
+        const today = todayDate();
+        if (span === 'week') return dateKey(startOfWeek(anchorDate)) === dateKey(startOfWeek(today));
+        if (span === 'month') return monthKey(anchorDate) === monthKey(today);
+        return anchorDate.getFullYear() === today.getFullYear();
+    })();
+
+    $: refreshCalendar(span, anchorDate, statusRevision);
+
+    $: filteredNotebooks = filterNotebookId === 'all'
+        ? notebooks
+        : notebooks.filter((nb) => nb.id === filterNotebookId);
+
+    $: calendarCells = buildCalendarCells(rawDates, filteredNotebooks, indexMap);
+    $: peekNotebook = peek && peek.kind === 'note'
+        ? notebooks.find((nb) => nb.id === peek.notebookId) || null
+        : null;
+    $: peekLane = peek && peek.kind === 'note' && peekNotebook
+        ? createLane('cal-peek', peek.date, peekNotebook, peek.cell)
+        : null;
+    $: peekDayEntries = buildDayEntries(peek && peek.kind === 'day' ? peek.date : null, notebooks, indexMap);
+
+    async function refreshCalendar(currentSpan: DailyNoteViewSpan, currentAnchor: Date, revision: number) {
+        const key = `${currentSpan}:${dateKey(currentAnchor)}:${revision}`;
+        if (key === lastQueryKey) return;
+        lastQueryKey = key;
+        const generation = ++queryGeneration;
+        notebooks = visibleNotebooks();
+
+        if (currentSpan === 'year') {
+            indexMap = new Map();
+            loading = false;
+            return;
+        }
+
+        const dates = currentSpan === 'week'
+            ? buildWeekDates(currentAnchor)
+            : buildMonthGridCells(currentAnchor.getFullYear(), currentAnchor.getMonth()).map((cell) => cell.date);
+        if (dates.length === 0) {
+            indexMap = new Map();
+            loading = false;
+            return;
+        }
+
+        const allowed = new Set(notebooks.map((nb) => nb.id));
+        loading = true;
+        try {
+            const map = await listDailyNoteIndex(dates[0], dates[dates.length - 1], allowed);
+            if (generation !== queryGeneration) return;
+            indexMap = map;
+        } catch (error) {
+            if (generation === queryGeneration) indexMap = new Map();
+            console.error(error);
+        } finally {
+            if (generation === queryGeneration) loading = false;
+        }
+    }
+
+    function buildCalendarCells(
+        dates: { date: Date; key: string; inMonth: boolean }[],
+        nbs: Notebook[],
+        map: DailyNoteDateMap,
+    ): CalendarCell[] {
+        return dates.map((item) => {
+            const byNotebook = map.get(item.key);
+            const entries = byNotebook
+                ? nbs
+                    .filter((nb) => (byNotebook.get(nb.id)?.length || 0) > 0)
+                    .map((nb) => ({ notebook: nb, docs: byNotebook.get(nb.id) || [] }))
+                : [];
+            return { ...item, entries };
+        });
+    }
+
+    function buildDayEntries(date: Date | null, nbs: Notebook[], map: DailyNoteDateMap): CalendarNotebookEntry[] {
+        if (!date) return [];
+        const byNotebook = map.get(dateKey(date));
+        return nbs.map((notebook) => ({
+            notebook,
+            docs: byNotebook?.get(notebook.id) || [],
+        }));
     }
 
     function shortDate(date: Date): string {
         return `${date.getMonth() + 1}/${date.getDate()}`;
     }
 
-    function isToday(date: Date): boolean {
-        return dateKey(date) === dateKey(todayDate());
+    function docPreview(doc?: DailyNoteIndexEntry): string {
+        if (!doc) return '';
+        const content = (doc.content || '').trim();
+        if (content) return content;
+        return (doc.hpath || '').trim();
     }
 
-    function isCurrentMonth(date: Date): boolean {
-        return date.getFullYear() === anchorDate.getFullYear() && date.getMonth() === anchorDate.getMonth();
+    function selectTag(date: Date, notebook: Notebook, docs?: DailyNoteIndexEntry[]) {
+        const cell = buildCellFromIndexDocs(docs);
+        dispatch('peek', { kind: 'note', date, notebookId: notebook.id, cell });
     }
 
-    function buildCells(): Date[] {
-        if (span === 'year') return [];
-        if (span === 'week') {
-            const start = startOfWeek(anchorDate);
-            return Array.from({ length: 7 }, (_, index) => {
-                const date = new Date(start);
-                date.setDate(start.getDate() + index);
-                return date;
-            });
-        }
-        const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
-        const start = startOfWeek(first);
-        return Array.from({ length: 42 }, (_, index) => {
-            const date = new Date(start);
-            date.setDate(start.getDate() + index);
-            return date;
-        });
+    function selectDayCell(date: Date) {
+        dispatch('peek', { kind: 'day', date });
     }
 
-    // ── Calendar query and projections ────────────────────────────────────────
-
-    function groupDocs(docs: DailyNoteIndexEntry[], notebooksForView: Notebook[]): CalendarDocs {
-        const result: CalendarDocs = new Map();
-        docs.forEach((doc) => {
-            if (!doc.value || !notebooksForView.some((notebook) => notebook.id === doc.box)) return;
-            const key = `${doc.value.slice(0, 4)}-${doc.value.slice(4, 6)}-${doc.value.slice(6, 8)}`;
-            if (!result.has(key)) result.set(key, new Map());
-            const byNotebook = result.get(key);
-            byNotebook.set(doc.box, (byNotebook.get(doc.box) || 0) + 1);
-        });
-        return result;
-    }
-
-    async function refreshCalendar() {
-        const key = `${span}:${dateKey(anchorDate)}`;
-        if (key === refreshKey) return;
-        refreshKey = key;
-        const generation = ++refreshGeneration;
-        const requestNotebooks = visibleNotebooks();
-        const requestCells = buildCells();
-
-        notebooks = requestNotebooks;
-        cells = requestCells;
-        docsByDate = new Map();
-        dialogDate = null;
-
-        if (span === 'year' || requestCells.length === 0) {
-            loading = false;
-            return;
-        }
-
-        loading = true;
-        try {
-            const docs: DailyNoteIndexEntry[] = await listDailynote({
-                after: requestCells[0],
-                before: requestCells[requestCells.length - 1],
-                limit: 2048,
-            });
-            if (generation !== refreshGeneration) return;
-            docsByDate = groupDocs(docs, requestNotebooks);
-        } catch (error) {
-            if (generation === refreshGeneration) docsByDate = new Map();
-            console.error(error);
-        } finally {
-            if (generation === refreshGeneration) loading = false;
-        }
-    }
-
-    function buildCalendarCells(dates: Date[], notebooksForView: Notebook[], docs: CalendarDocs): CalendarCell[] {
-        return dates.map((date) => {
-            const byNotebook = docs.get(dateKey(date));
-            const entries = byNotebook
-                ? notebooksForView
-                    .filter((notebook) => byNotebook.has(notebook.id))
-                    .map((notebook) => ({ notebook, count: byNotebook.get(notebook.id) || 0 }))
-                : [];
-            return { date, entries };
-        });
-    }
-
-    function buildDialogEntries(date: Date | null, notebooksForView: Notebook[], docs: CalendarDocs): CalendarNotebookEntry[] {
-        if (!date) return [];
-        const byNotebook = docs.get(dateKey(date));
-        return notebooksForView.map((notebook) => ({
-            notebook,
-            count: byNotebook?.get(notebook.id) || 0,
-        }));
-    }
-
-    // ── User actions ──────────────────────────────────────────────────────────
-
-    function openDate(date: Date, notebookId: NotebookId) {
-        dispatch('selectDate', { date, notebookId });
-    }
-
-    function reportCreateFailure(error?: unknown) {
-        if (error) console.error(error);
-        showMessage(i18n.DailyNoteView.CreateFailed, 5000, 'error');
-    }
-
-    async function createDate(notebook: Notebook) {
-        if (!dialogDate || creatingNotebookId) return;
-        const targetDate = dialogDate;
+    async function createFromDayList(date: Date, notebook: Notebook) {
+        if (creatingNotebookId) return;
         creatingNotebookId = notebook.id;
         try {
-            const cell = await createDailyNoteCell(notebook, targetDate);
-            if (!cell) {
-                reportCreateFailure();
+            const createdCell = await createDailyNoteCell(notebook, date);
+            if (!createdCell) {
+                showMessage(i18n.DailyNoteView.CreateFailed, 5000, 'error');
                 return;
             }
-            dispatch('selectDate', { date: targetDate, notebookId: notebook.id, cell });
+            dispatch('peek', { kind: 'note', date, notebookId: notebook.id, cell: createdCell });
+            dispatch('created');
         } catch (error) {
-            reportCreateFailure(error);
+            console.error(error);
+            showMessage(i18n.DailyNoteView.CreateFailed, 5000, 'error');
         } finally {
             creatingNotebookId = null;
         }
     }
 
-    $: if (span && anchorDate) refreshCalendar();
+    function startDrawerResize(event: MouseEvent) {
+        event.preventDefault();
+        draggingDrawer = true;
+        const startX = event.clientX;
+        const startWidth = drawerWidth;
+        const onMove = (moveEvent: MouseEvent) => {
+            const nextWidth = Math.max(300, Math.min(720, startWidth - (moveEvent.clientX - startX)));
+            dispatch('drawerWidth', nextWidth);
+        };
+        const onUp = () => {
+            draggingDrawer = false;
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+    }
 </script>
 
-<section class="dnt-view__calendar dnt-view__calendar--{span}">
-    <header class="dnt-view__calendar-head">
-        <strong>{span === 'week' ? i18n.DailyNoteView.Week : span === 'month' ? i18n.DailyNoteView.Month : i18n.DailyNoteView.Year}</strong>
-        <span>{span === 'year' ? i18n.DailyNoteView.SelectMonth : i18n.DailyNoteView.AllNotebooks}</span>
+<div class="dnt-view__calpage">
+    <header class="dnt-view__cal-toolbar">
+        <button class="b3-button b3-button--outline dnt-view__back-btn" on:click={() => dispatch('backToWorkspace')}>
+            ← {i18n.DailyNoteView.BackToWorkspace} ({openLaneCount})
+        </button>
+
+        <div class="dnt-view__divider"></div>
+
+        <div class="dnt-view__seg">
+            <button class:dnt-view__seg-item--on={span === 'week'} on:click={() => dispatch('span', 'week')}>{i18n.DailyNoteView.Week}</button>
+            <button class:dnt-view__seg-item--on={span === 'month'} on:click={() => dispatch('span', 'month')}>{i18n.DailyNoteView.Month}</button>
+            <button class:dnt-view__seg-item--on={span === 'year'} on:click={() => dispatch('span', 'year')}>{i18n.DailyNoteView.Year}</button>
+        </div>
+
+        <div class="dnt-view__datenav">
+            <button class="dnt-view__iconbtn dnt-view__iconbtn--sm" aria-label="prev" on:click={() => dispatch('navigate', -1)}>‹</button>
+            <span class="dnt-view__datenav-label">{periodLabel}</span>
+            <button class="dnt-view__iconbtn dnt-view__iconbtn--sm" aria-label="next" on:click={() => dispatch('navigate', 1)}>›</button>
+        </div>
+        <button class="dnt-view__chipbtn" disabled={isCurrentPeriod} on:click={() => dispatch('today')}>{i18n.DailyNoteView.Today}</button>
+
+        <div class="dnt-view__spacer"></div>
+
+        <div class="dnt-view__cal-filters">
+            <button
+                class="dnt-view__chipbtn"
+                class:dnt-view__chipbtn--on={filterNotebookId === 'all'}
+                on:click={() => dispatch('filterNotebook', 'all')}
+            >{i18n.DailyNoteView.All}</button>
+            {#each notebooks as nb (nb.id)}
+                <button
+                    class="dnt-view__chipbtn"
+                    class:dnt-view__chipbtn--on={filterNotebookId === nb.id}
+                    on:click={() => dispatch('filterNotebook', nb.id)}
+                >
+                    <span class="dnt-view__dot" style="background: {notebookAccentColor(nb.id, notebooks)};"></span>
+                    <span>{nb.name}</span>
+                </button>
+            {/each}
+        </div>
     </header>
 
-    {#if span === 'year'}
-        <div class="dnt-view__calendar-year">
-            {#each Array.from({ length: 12 }, (_, index) => index) as month}
-                <button on:click={() => dispatch('selectMonth', new Date(anchorDate.getFullYear(), month, 1))}>{month + 1} {i18n.DailyNoteView.Month}</button>
-            {/each}
-        </div>
-    {:else}
-        <div class="dnt-view__calendar-grid dnt-view__calendar-grid--{span}">
-            {#if span === 'month'}
-                {#each WEEKDAYS as day}
-                    <div class="dnt-view__calendar-cell dnt-view__calendar-dow">{day}</div>
-                {/each}
-            {/if}
-            {#each calendarCells as cell, index (dateKey(cell.date))}
-                <div
-                    class:dnt-view__calendar-cell--today={isToday(cell.date)}
-                    class:dnt-view__calendar-cell--dim={span === 'month' && !isCurrentMonth(cell.date)}
-                    class:dnt-view__week-card={span === 'week'}
-                    class="dnt-view__calendar-cell dnt-view__calendar-day"
-                    role="button"
-                    tabindex="0"
-                    on:click={() => dialogDate = cell.date}
-                    on:keydown={(event) => event.key === 'Enter' && (dialogDate = cell.date)}
-                >
-                    {#if span === 'week'}
-                        <header class="dnt-view__week-card-head">
-                            <span class="dnt-view__week-card-dow">{WEEKDAYS[index]}</span>
-                            <span class="dnt-view__week-card-date">{shortDate(cell.date)}</span>
-                            {#if isToday(cell.date)}
-                                <span class="dnt-view__week-card-today">{i18n.DailyNoteView.Today}</span>
-                            {/if}
-                        </header>
-                    {:else}
-                        <span class="dnt-view__calendar-date">{cell.date.getDate()}</span>
-                    {/if}
-                    <div class="dnt-view__calendar-notebook-list">
-                        {#each cell.entries.slice(0, 4) as entry}
-                            <button
-                                class:dnt-view__calendar-notebook-label--duplicate={entry.count > 1}
-                                class="dnt-view__calendar-notebook-label"
-                                on:click|stopPropagation={() => openDate(cell.date, entry.notebook.id)}
-                            >
-                                {entry.count > 1 ? '⚠ ' : ''}{entry.notebook.name}
-                            </button>
-                        {/each}
-                        {#if cell.entries.length > 4}
-                            <span class="dnt-view__calendar-more">+{cell.entries.length - 4}</span>
-                        {/if}
-                    </div>
+    <div class="dnt-view__cal-split">
+        <section class="dnt-view__calendar dnt-view__calendar--{span}">
+            {#if span === 'year'}
+                <div class="dnt-view__calendar-year">
+                    {#each Array.from({ length: 12 }, (_, index) => index) as month}
+                        <button on:click={() => dispatch('selectMonth', new Date(anchorDate.getFullYear(), month, 1))}>
+                            {month + 1} {i18n.DailyNoteView.Month}
+                        </button>
+                    {/each}
                 </div>
-            {/each}
-        </div>
-        {#if loading}<div class="dnt-view__calendar-loading">Loading...</div>{/if}
-    {/if}
-
-    {#if dialogDate}
-        <div class="dnt-view__dialog-backdrop" role="presentation" on:click|self={() => dialogDate = null}>
-            <section class="dnt-view__dialog" role="dialog" aria-modal="true">
-                <header>
-                    <strong>{dateKey(dialogDate)}</strong>
-                    <button class="dnt-view__iconbtn" on:click={() => dialogDate = null}>×</button>
-                </header>
-                <div class="dnt-view__dialog-list">
-                    {#each dialogEntries as entry}
-                        <div class="dnt-view__dialog-row">
-                            <span>{entry.notebook.name}</span>
-                            <small>{entry.count > 1 ? `${i18n.DailyNoteView.Duplicate} ${entry.count}` : entry.count === 1 ? i18n.DailyNoteView.exists : i18n.DailyNoteView.Missing}</small>
-                            {#if entry.count > 0}
-                                <button class="b3-button b3-button--outline" on:click={() => openDate(dialogDate, entry.notebook.id)}>{i18n.DailyNoteView.Open}</button>
+            {:else}
+                <div class="dnt-view__calendar-grid dnt-view__calendar-grid--{span}">
+                    {#if span === 'month'}
+                        {#each weekdays as day}
+                            <div class="dnt-view__calendar-cell dnt-view__calendar-dow">{day}</div>
+                        {/each}
+                    {/if}
+                    {#each calendarCells as cell, index (cell.key)}
+                        {@const isSelectedDay = peek && dateKey(peek.date) === cell.key}
+                        <div
+                            class="dnt-view__calendar-cell dnt-view__calendar-day"
+                            class:dnt-view__calendar-cell--today={cell.key === todayKey}
+                            class:dnt-view__calendar-cell--selected={isSelectedDay}
+                            class:dnt-view__calendar-cell--dim={span === 'month' && !cell.inMonth}
+                            class:dnt-view__week-card={span === 'week'}
+                            role="button"
+                            tabindex="0"
+                            on:click={() => selectDayCell(cell.date)}
+                            on:keydown={(event) => event.key === 'Enter' && selectDayCell(cell.date)}
+                        >
+                            {#if span === 'week'}
+                                <header class="dnt-view__week-card-head">
+                                    <span class="dnt-view__week-card-dow">{weekdays[index]}</span>
+                                    <span class="dnt-view__week-card-date">{shortDate(cell.date)}</span>
+                                    {#if cell.key === todayKey}
+                                        <span class="dnt-view__week-card-today">{i18n.DailyNoteView.Today}</span>
+                                    {/if}
+                                </header>
                             {:else}
-                                <button class="b3-button b3-button--outline" disabled={creatingNotebookId !== null} on:click={() => createDate(entry.notebook)}>
-                                    {creatingNotebookId === entry.notebook.id ? i18n.DailyNoteView.Creating : i18n.DailyNoteView.CreateDailyNote}
-                                </button>
+                                <span class="dnt-view__calendar-date">{cell.date.getDate()}</span>
                             {/if}
+
+                            <div class="dnt-view__calendar-notebook-list">
+                                {#each cell.entries.slice(0, 5) as entry (entry.notebook.id)}
+                                    {@const isPeeking = peek && peek.kind === 'note' && dateKey(peek.date) === cell.key && peek.notebookId === entry.notebook.id}
+                                    <button
+                                        class="dnt-view__calendar-notebook-label"
+                                        class:dnt-view__calendar-notebook-label--duplicate={entry.docs.length > 1}
+                                        class:dnt-view__calendar-notebook-label--peeking={isPeeking}
+                                        on:click|stopPropagation={() => selectTag(cell.date, entry.notebook, entry.docs)}
+                                    >
+                                        <span class="dnt-view__dot" style="background: {notebookAccentColor(entry.notebook.id, notebooks)};"></span>
+                                        <span class="dnt-view__calendar-tag-text">
+                                            {entry.docs.length > 1 ? '⚠ ' : ''}{entry.notebook.name}
+                                        </span>
+                                    </button>
+                                {/each}
+                                {#if cell.entries.length > 5}
+                                    <span class="dnt-view__calendar-more">+{cell.entries.length - 5}</span>
+                                {/if}
+                            </div>
                         </div>
                     {/each}
                 </div>
-            </section>
-        </div>
-    {/if}
-</section>
+                {#if loading}<div class="dnt-view__calendar-loading">Loading...</div>{/if}
+            {/if}
+        </section>
+
+        {#if peek}
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div
+                class="dnt-view__resizer"
+                class:dnt-view__resizer--dragging={draggingDrawer}
+                title={i18n.DailyNoteView.ResizeHint}
+                on:mousedown={startDrawerResize}
+            ></div>
+
+            <aside class="dnt-view__peek-drawer" style="width: {drawerWidth}px;">
+                {#if peek.kind === 'note' && peekLane && peekNotebook}
+                    <header class="dnt-view__peek-head">
+                        <span class="dnt-view__nb-badge">
+                            <span class="dnt-view__dot" style="background: {notebookAccentColor(peekNotebook.id, notebooks)};"></span>
+                            <span class="dnt-view__nb-badge-text">{peekNotebook.name}</span>
+                        </span>
+                        <span class="dnt-view__lane-date">{dateKey(peek.date)}</span>
+                        <span class="dnt-view__lane-dow">{weekdayBadgeLabel(peek.date)}</span>
+                        <div class="dnt-view__spacer"></div>
+                        <button
+                            class="dnt-view__chipbtn dnt-view__chipbtn--on"
+                            on:click={() => dispatch('openInWorkspace', { date: peek.date, notebook: peekNotebook, split: false, cell: peek.cell })}
+                        >↗ {i18n.DailyNoteView.OpenInWorkspace}</button>
+                        <button
+                            class="dnt-view__chipbtn"
+                            on:click={() => dispatch('openInWorkspace', { date: peek.date, notebook: peekNotebook, split: true, cell: peek.cell })}
+                        >+ {i18n.DailyNoteView.AddToSplit}</button>
+                        <button
+                            class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
+                            aria-label="close-drawer"
+                            on:click={() => dispatch('peek', null)}
+                        >×</button>
+                    </header>
+                    <div class="dnt-view__peek-body">
+                        <DailyNoteLane
+                            {app}
+                            lane={peekLane}
+                            hideHeader={true}
+                            on:created={() => dispatch('created')}
+                        />
+                    </div>
+                {:else if peek.kind === 'day'}
+                    <header class="dnt-view__peek-head">
+                        <strong>{dateKey(peek.date)} ({weekdayBadgeLabel(peek.date)})</strong>
+                        <div class="dnt-view__spacer"></div>
+                        <button
+                            class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
+                            aria-label="close-drawer"
+                            on:click={() => dispatch('peek', null)}
+                        >×</button>
+                    </header>
+                    <div class="dnt-view__peek-daylist">
+                        {#each peekDayEntries as entry (entry.notebook.id)}
+                            <div class="dnt-view__peek-daycard">
+                                <div class="dnt-view__peek-dayinfo">
+                                    <div class="dnt-view__peek-daytitle">
+                                        <span
+                                            class="dnt-view__dot"
+                                            class:dnt-view__dot--hollow={entry.docs.length === 0}
+                                            class:dnt-view__dot--dup={entry.docs.length > 1}
+                                            style="background: {notebookAccentColor(entry.notebook.id, notebooks)};"
+                                        ></span>
+                                        <strong>{entry.notebook.name}</strong>
+                                        <span class="dnt-view__ctx-label">
+                                            {entry.docs.length > 1
+                                                ? `${i18n.DailyNoteView.Duplicate} ${entry.docs.length}`
+                                                : entry.docs.length === 1
+                                                    ? i18n.DailyNoteView.exists
+                                                    : i18n.DailyNoteView.Missing}
+                                        </span>
+                                    </div>
+                                    {#if entry.docs.length > 0}
+                                        <div class="dnt-view__peek-daysnip">{docPreview(entry.docs[0])}</div>
+                                    {/if}
+                                </div>
+
+                                {#if entry.docs.length > 0}
+                                    <button
+                                        class="b3-button b3-button--outline"
+                                        on:click={() => selectTag(peek.date, entry.notebook, entry.docs)}
+                                    >{i18n.DailyNoteView.EditHere}</button>
+                                {:else}
+                                    <button
+                                        class="b3-button b3-button--outline"
+                                        disabled={creatingNotebookId !== null}
+                                        on:click={() => createFromDayList(peek.date, entry.notebook)}
+                                    >
+                                        {creatingNotebookId === entry.notebook.id
+                                            ? i18n.DailyNoteView.Creating
+                                            : `+ ${i18n.DailyNoteView.CreateDailyNote}`}
+                                    </button>
+                                {/if}
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </aside>
+        {/if}
+    </div>
+</div>
