@@ -1,94 +1,75 @@
-import { getDailynoteHpath, searchDailynote } from "@frostime/siyuan-plugin-kits";
+import { getDailynoteHpath, listDailynote, searchDailynote } from "@frostime/siyuan-plugin-kits";
 import type { Block as KitBlock } from "@frostime/siyuan-plugin-kits";
 
 import * as serverApi from "@/serverApi";
 import { createDailyNote } from "@/func/dailynote/create-dn";
 import { repeatRun } from "@/utils";
-import { dateKey } from "./state";
-
-export type ExistingTimelineWindow = {
-    dates: Date[];
-    previousStart: Date | null;
-    nextStart: Date | null;
-}
 
 export type DailyNoteIndexEntry = KitBlock & {
     value?: string;
 }
 
-type DateOperator = '>=' | '<' | '>';
-type DateDirection = 'ASC' | 'DESC';
+export type DailyNoteDateMap = Map<string, Map<NotebookId, DailyNoteIndexEntry[]>>;
 
-// ── Existing-only timeline date index ────────────────────────────────────────
+export function mergeDailyNoteDateMaps(
+    base: DailyNoteDateMap,
+    incoming: DailyNoteDateMap,
+): DailyNoteDateMap {
+    const merged: DailyNoteDateMap = new Map(base);
+    incoming.forEach((byNotebook, key) => {
+        merged.set(key, byNotebook);
+    });
+    return merged;
+}
 
-export async function resolveExistingTimelineWindow(
-    notebookId: NotebookId,
-    anchorDate: Date,
-    count: DailyNoteViewTimelineCount,
-): Promise<ExistingTimelineWindow> {
-    const anchor = dailyNoteValue(anchorDate);
-    let values = await queryExistingDailyNoteDates(notebookId, '>=', anchor, 'ASC', count);
-
-    if (values.length < count) {
-        const boundary = values[0] || anchor;
-        const earlier = await queryExistingDailyNoteDates(notebookId, '<', boundary, 'DESC', count - values.length);
-        values = [...earlier.reverse(), ...values];
+export function buildCellFromIndexDocs(docs: DailyNoteIndexEntry[] | undefined): DailyNoteCell | undefined {
+    if (!docs || docs.length === 0) return undefined;
+    const normalized = normalizeDailyNoteDocs(docs);
+    if (normalized.length === 0) return undefined;
+    const sorted = sortDocsByCreated(normalized);
+    const hpath = sorted[0].hpath || '';
+    if (sorted.length === 1) {
+        return { status: 'single', doc: sorted[0], hpath };
     }
-
-    if (values.length === 0) {
-        return { dates: [], previousStart: null, nextStart: null };
-    }
-
-    const previous = await queryExistingDailyNoteDates(notebookId, '<', values[0], 'DESC', 1);
-    const afterLast = await queryExistingDailyNoteDates(notebookId, '>', values[values.length - 1], 'ASC', 1);
-    const dates = values.map(dateFromDailyNoteValue);
-    const nextStart = afterLast.length === 0
-        ? null
-        : dates.length > 1 ? dates[1] : dateFromDailyNoteValue(afterLast[0]);
-
     return {
-        dates,
-        previousStart: previous[0] ? dateFromDailyNoteValue(previous[0]) : null,
-        nextStart,
+        status: 'duplicate',
+        primary: sorted[0],
+        docs: sorted,
+        hpath,
     };
 }
 
-function dailyNoteValue(date: Date): string {
-    return dateKey(date).replaceAll('-', '');
-}
+// ── Shared date-range daily note index ───────────────────────────────────────
 
-function dateFromDailyNoteValue(value: string): Date {
-    return new Date(Number(value.slice(0, 4)), Number(value.slice(4, 6)) - 1, Number(value.slice(6, 8)));
-}
+export async function listDailyNoteIndex(
+    after: Date,
+    before: Date,
+    allowedNotebookIds?: Set<NotebookId>,
+): Promise<DailyNoteDateMap> {
+    const docs: DailyNoteIndexEntry[] = await listDailynote({
+        after,
+        before,
+        limit: 2048,
+    }) || [];
 
-function sqlString(value: string): string {
-    return value.replaceAll("'", "''");
-}
-
-// listDailynote() returns document rows in descending order and does not provide
-// distinct date values or ascending traversal. Existing-only navigation needs
-// the nearest distinct dates in either direction, so this remains a narrow SQL
-// index query rather than a second document-listing mechanism.
-async function queryExistingDailyNoteDates(
-    notebookId: NotebookId,
-    operator: DateOperator,
-    value: string,
-    direction: DateDirection,
-    limit: number,
-): Promise<string[]> {
-    const rows = await serverApi.sql(`
-        SELECT A.value
-        FROM attributes AS A
-        JOIN blocks AS B ON B.id = A.block_id
-        WHERE B.type = 'd'
-          AND B.box = '${sqlString(notebookId)}'
-          AND A.name LIKE 'custom-dailynote-%'
-          AND A.value ${operator} '${sqlString(value)}'
-        GROUP BY A.value
-        ORDER BY A.value ${direction}
-        LIMIT ${limit}
-    `) || [];
-    return rows.map((row: { value: string }) => row.value).filter(Boolean);
+    const result: DailyNoteDateMap = new Map();
+    for (const doc of docs) {
+        if (!doc.value || doc.value.length < 8) continue;
+        if (allowedNotebookIds && !allowedNotebookIds.has(doc.box)) continue;
+        const key = `${doc.value.slice(0, 4)}-${doc.value.slice(4, 6)}-${doc.value.slice(6, 8)}`;
+        let byNotebook = result.get(key);
+        if (!byNotebook) {
+            byNotebook = new Map();
+            result.set(key, byNotebook);
+        }
+        const list = byNotebook.get(doc.box);
+        if (list) {
+            list.push(doc);
+        } else {
+            byNotebook.set(doc.box, [doc]);
+        }
+    }
+    return result;
 }
 
 // ── Daily Note cell resolution ───────────────────────────────────────────────

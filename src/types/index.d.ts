@@ -95,24 +95,9 @@ type DocBlock = Block & {
     type: 'd'
 }
 
-type DailyNoteViewForm = 'content' | 'calendar';
-type DailyNoteViewContentMode = 'day' | 'timeline';
-type DailyNoteViewNotebookSelection = 'single' | 'multi';
-type DailyNoteViewTimelineCount = 1 | 2 | 3 | 5;
-type DailyNoteViewTimelineFilter = 'daily' | 'existing';
+type DailyNoteViewForm = 'workspace' | 'calendar';
+type DailyNoteViewRailTab = 'matrix' | 'feed';
 type DailyNoteViewSpan = 'week' | 'month' | 'year';
-
-type DailyNoteViewState = {
-    form: DailyNoteViewForm;
-    anchorDate: Date;
-    contentMode: DailyNoteViewContentMode;
-    daySelection: DailyNoteViewNotebookSelection;
-    dayNotebookIds: NotebookId[];
-    timelineNotebookId: NotebookId;
-    timelineCount: DailyNoteViewTimelineCount;
-    timelineFilter: DailyNoteViewTimelineFilter;
-    span: DailyNoteViewSpan;
-}
 
 type DailyNoteCell =
     | { status: 'missing'; hpath: string }
@@ -120,10 +105,31 @@ type DailyNoteCell =
     | { status: 'duplicate'; primary: DocBlock; docs: DocBlock[]; hpath: string };
 
 type DailyNoteLane = {
+    uid: string;
     key: string;
     date: Date;
     notebook: Notebook;
     cell?: DailyNoteCell;
+}
+
+type DailyNoteViewCalendarPeek =
+    | { kind: 'note'; date: Date; notebookId: NotebookId; cell?: DailyNoteCell }
+    | { kind: 'day'; date: Date }
+    | null;
+
+type DailyNoteViewState = {
+    form: DailyNoteViewForm;
+    railHidden: boolean;
+    railWidth: number;
+    miniCalOpen: boolean;
+    railTab: DailyNoteViewRailTab;
+    wheelScrub: boolean;
+    compactDensity: boolean;
+    spotlightRatio: number;
+    calSpan: DailyNoteViewSpan;
+    calAnchorDate: Date;
+    calFilterNotebookId: NotebookId | 'all';
+    calDrawerWidth: number;
 }
 
 type doOperation = {
@@ -152,6 +158,7 @@ type SettingKey =
     | 'PopupReserveDialog'
     | 'HighlightResv'
     | 'DailyNoteViewLaneMinWidth'
+    | 'DailyNoteViewTileMinHeight'
 
     // Feature toggles
     | 'EnableMove'
