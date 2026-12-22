@@ -1,204 +1,272 @@
 <script lang="ts">
-    import { addDays, buildLaneSeeds, dateKey, defaultDailyNoteViewState, normalizeDate, visibleNotebooks } from "@/func/dailynote-view/state";
-    import { resolveExistingTimelineWindow } from "@/func/dailynote-view/resolver";
-    import type { ExistingTimelineWindow } from "@/func/dailynote-view/resolver";
-    import { i18n } from "@/utils";
-    import ViewToolbar from "./view-toolbar.svelte";
-    import ViewContextControl from "./view-context-control.svelte";
-    import ContentLanes from "./content-lanes.svelte";
+    import { onDestroy, onMount } from "svelte";
+    import {
+        addDays,
+        createLane,
+        defaultDailyNoteViewState,
+        defaultVisibleNotebook,
+        laneKey,
+        normalizeDate,
+        todayDate,
+        visibleNotebooks,
+    } from "@/func/dailynote-view/state";
+    import NavRail from "./nav-rail.svelte";
+    import AdaptiveGrid from "./adaptive-grid.svelte";
     import CalendarGrid from "./calendar-grid.svelte";
-
-    type PendingCell = {
-        key: string;
-        cell: DailyNoteCell;
-    };
-
-    // The calendar has already resolved this cell. Keep one pending result for
-    // the first lane render instead of immediately querying the same target again.
-    function createPendingCellBuffer() {
-        let pending: PendingCell | null = null;
-
-        return {
-            remember(key: string, cell: DailyNoteCell) {
-                pending = { key, cell };
-            },
-            apply(seeds: DailyNoteLane[]): DailyNoteLane[] {
-                if (!pending) return seeds;
-
-                const index = seeds.findIndex((seed) => seed.key === pending.key);
-                if (index < 0) {
-                    pending = null;
-                    return seeds;
-                }
-
-                const next = seeds.slice();
-                next[index] = { ...next[index], cell: pending.cell };
-                pending = null;
-                return next;
-            },
-            clear() {
-                pending = null;
-            },
-        };
-    }
 
     export let app: any;
 
     let state: DailyNoteViewState = defaultDailyNoteViewState();
-    let lanes: DailyNoteLane[] = [];
-    const pendingCells = createPendingCellBuffer();
-    let loadingTimeline = false;
+    let uidSeq = 1;
+    let lanes: DailyNoteLane[] = buildInitialLanes();
+    let focusedUid = lanes[0]?.uid || '';
+    let spotlightUid: string | null = null;
+    let calendarPeek: DailyNoteViewCalendarPeek = null;
     let statusRevision = 0;
-    let contentRequestKey = '';
-    let timelineWindow: ExistingTimelineWindow = { dates: [], previousStart: null, nextStart: null };
 
-    // ── Derived view state ────────────────────────────────────────────────────
-
-    $: refreshContent(state);
-    $: visibleDates = lanes.map((lane) => lane.date);
-    $: canNavigatePrevious = state.form !== 'content'
-        || state.contentMode !== 'timeline'
-        || state.timelineFilter !== 'existing'
-        || timelineWindow.previousStart !== null;
-    $: canNavigateNext = state.form !== 'content'
-        || state.contentMode !== 'timeline'
-        || state.timelineFilter !== 'existing'
-        || timelineWindow.nextStart !== null;
-
-    // ── State transitions ─────────────────────────────────────────────────────
-
-    function setState(next: DailyNoteViewState) {
-        const available = visibleNotebooks();
-        const availableIds = new Set(available.map((notebook) => notebook.id));
-        const fallbackId = available[0]?.id;
-        const dayNotebookIds = next.dayNotebookIds.filter((id) => availableIds.has(id));
-        state = {
-            ...next,
-            anchorDate: normalizeDate(next.anchorDate),
-            timelineNotebookId: availableIds.has(next.timelineNotebookId) ? next.timelineNotebookId : fallbackId,
-            dayNotebookIds: dayNotebookIds.length > 0 ? dayNotebookIds : fallbackId ? [fallbackId] : [],
-        };
+    function nextUid(): string {
+        return `lane-${uidSeq++}`;
     }
 
-    function navigate(offset: number) {
-        if (state.form === 'calendar') {
-            const date = new Date(state.anchorDate);
-            if (state.span === 'week') date.setDate(date.getDate() + offset * 7);
-            else if (state.span === 'month') date.setMonth(date.getMonth() + offset, 1);
-            else date.setFullYear(date.getFullYear() + offset, 0, 1);
-            setState({ ...state, anchorDate: date });
-            return;
-        }
-
-        if (state.contentMode === 'timeline' && state.timelineFilter === 'existing') {
-            const target = offset < 0 ? timelineWindow.previousStart : timelineWindow.nextStart;
-            if (target) setState({ ...state, anchorDate: target });
-            return;
-        }
-        setState({ ...state, anchorDate: addDays(state.anchorDate, offset) });
+    function buildInitialLanes(): DailyNoteLane[] {
+        const notebook = defaultVisibleNotebook();
+        if (!notebook) return [];
+        return [createLane(nextUid(), todayDate(), notebook)];
     }
 
-    function selectCalendarDate(event: CustomEvent<{ date: Date; notebookId: NotebookId; cell?: DailyNoteCell }>) {
-        if (event.detail.cell) {
-            pendingCells.remember(`${dateKey(event.detail.date)}:${event.detail.notebookId}`, event.detail.cell);
-        }
-        setState({
-            ...state,
-            form: 'content',
-            contentMode: 'day',
-            daySelection: 'single',
-            dayNotebookIds: [event.detail.notebookId],
-            anchorDate: event.detail.date,
-        });
+    function patchState(partial: Partial<DailyNoteViewState>) {
+        state = { ...state, ...partial };
     }
 
-    function selectCalendarMonth(event: CustomEvent<Date>) {
-        setState({ ...state, span: 'month', anchorDate: event.detail });
+    function focusedLane(): DailyNoteLane | undefined {
+        return lanes.find((lane) => lane.uid === focusedUid) || lanes[0];
     }
 
-    // ── Content loading ───────────────────────────────────────────────────────
+    // ── Workspace lane transitions ───────────────────────────────────────────
 
-    async function refreshContent(nextState: DailyNoteViewState) {
-        const key = [
-            nextState.form,
-            nextState.contentMode,
-            nextState.timelineFilter,
-            nextState.timelineNotebookId,
-            nextState.timelineCount,
-            dateKey(nextState.anchorDate),
-            nextState.dayNotebookIds.join(','),
-        ].join(':');
-        if (key === contentRequestKey) return;
-        contentRequestKey = key;
-
-        if (nextState.form === 'content' && nextState.contentMode === 'timeline' && !nextState.timelineNotebookId) {
-            loadingTimeline = false;
-            timelineWindow = { dates: [], previousStart: null, nextStart: null };
-            pendingCells.clear();
-            lanes = [];
-            return;
-        }
-
-        if (nextState.form !== 'content' || nextState.contentMode !== 'timeline' || nextState.timelineFilter !== 'existing') {
-            loadingTimeline = false;
-            timelineWindow = { dates: [], previousStart: null, nextStart: null };
-            lanes = pendingCells.apply(buildLaneSeeds(nextState));
-            return;
-        }
-
-        loadingTimeline = true;
-        timelineWindow = { dates: [], previousStart: null, nextStart: null };
-        lanes = [];
-        try {
-            const resolved = await resolveExistingTimelineWindow(
-                nextState.timelineNotebookId,
-                nextState.anchorDate,
-                nextState.timelineCount,
-            );
-            if (key !== contentRequestKey) return;
-            timelineWindow = resolved;
-            lanes = pendingCells.apply(buildLaneSeeds(nextState, resolved.dates));
-        } catch (error) {
-            if (key === contentRequestKey) {
-                timelineWindow = { dates: [], previousStart: null, nextStart: null };
-                lanes = [];
+    function openNote(date: Date, notebook: Notebook, split: boolean, cell?: DailyNoteCell) {
+        const normalized = normalizeDate(date);
+        const key = laneKey(normalized, notebook.id);
+        const existing = lanes.find((lane) => lane.key === key);
+        if (existing) {
+            focusedUid = existing.uid;
+            if (cell) {
+                lanes = lanes.map((lane) => lane.uid === existing.uid ? { ...lane, cell } : lane);
             }
-            console.error(error);
-        } finally {
-            if (key === contentRequestKey) loadingTimeline = false;
+            return;
+        }
+
+        if (split || lanes.length === 0) {
+            const added = createLane(nextUid(), normalized, notebook, cell);
+            lanes = [...lanes, added];
+            focusedUid = added.uid;
+            return;
+        }
+
+        const target = focusedLane();
+        if (!target) {
+            const added = createLane(nextUid(), normalized, notebook, cell);
+            lanes = [added];
+            focusedUid = added.uid;
+            return;
+        }
+
+        lanes = lanes.map((lane) => lane.uid === target.uid
+            ? createLane(lane.uid, normalized, notebook, cell)
+            : lane);
+        focusedUid = target.uid;
+    }
+
+    function openDayAll(date: Date, notebooksForDay: Notebook[]) {
+        if (notebooksForDay.length === 0) return;
+        const normalized = normalizeDate(date);
+        const next = notebooksForDay.map((notebook) => createLane(nextUid(), normalized, notebook));
+        lanes = next;
+        focusedUid = next[0].uid;
+        spotlightUid = null;
+    }
+
+    function addSmartSplit() {
+        const available = visibleNotebooks();
+        if (available.length === 0) return;
+        const current = focusedLane();
+        if (!current) {
+            const fallback = defaultVisibleNotebook() || available[0];
+            openNote(todayDate(), fallback, true);
+            return;
+        }
+
+        const openKeys = new Set(lanes.map((lane) => lane.key));
+        // Prefer another notebook on the same date if unopened; otherwise previous day of same notebook.
+        const anotherNotebook = available.find(
+            (nb) => nb.id !== current.notebook.id && !openKeys.has(laneKey(current.date, nb.id)),
+        );
+        if (anotherNotebook) {
+            openNote(current.date, anotherNotebook, true);
+            return;
+        }
+
+        let offset = -1;
+        while (offset >= -30) {
+            const candidateDate = addDays(current.date, offset);
+            if (!openKeys.has(laneKey(candidateDate, current.notebook.id))) {
+                openNote(candidateDate, current.notebook, true);
+                return;
+            }
+            offset -= 1;
+        }
+        openNote(addDays(current.date, -1), current.notebook, true);
+    }
+
+    function stepLaneDate(uid: string, offset: number) {
+        const target = lanes.find((lane) => lane.uid === uid);
+        if (!target) return;
+        focusedUid = uid;
+        const nextDate = addDays(target.date, offset);
+        lanes = lanes.map((lane) => lane.uid === uid
+            ? createLane(lane.uid, nextDate, lane.notebook)
+            : lane);
+    }
+
+    function jumpFocusedToday() {
+        const current = focusedLane();
+        if (!current) return;
+        lanes = lanes.map((lane) => lane.uid === current.uid
+            ? createLane(lane.uid, todayDate(), lane.notebook)
+            : lane);
+    }
+
+    function toggleSpotlight(uid: string) {
+        if (lanes.length <= 1) {
+            spotlightUid = null;
+            return;
+        }
+        if (spotlightUid === uid) {
+            spotlightUid = null;
+        } else {
+            spotlightUid = uid;
+            focusedUid = uid;
         }
     }
 
+    function closeLane(uid: string) {
+        if (lanes.length <= 1) return;
+        lanes = lanes.filter((lane) => lane.uid !== uid);
+        if (spotlightUid === uid || lanes.length <= 1) {
+            spotlightUid = null;
+        }
+        if (!lanes.some((lane) => lane.uid === focusedUid)) {
+            focusedUid = lanes[0]?.uid || '';
+        }
+    }
+
+    function onLaneCreated(detail: { laneKey: string; cell: DailyNoteCell }) {
+        lanes = lanes.map((lane) => lane.key === detail.laneKey ? { ...lane, cell: detail.cell } : lane);
+        statusRevision += 1;
+    }
+
+    // ── Calendar navigation ──────────────────────────────────────────────────
+
+    function enterCalendar() {
+        const current = focusedLane();
+        const anchor = current ? normalizeDate(current.date) : todayDate();
+        calendarPeek = current
+            ? { kind: 'note', date: anchor, notebookId: current.notebook.id, cell: current.cell }
+            : null;
+        patchState({ form: 'calendar', calAnchorDate: anchor });
+    }
+
+    function navigateCalendar(offset: number) {
+        const date = new Date(state.calAnchorDate);
+        if (state.calSpan === 'week') date.setDate(date.getDate() + offset * 7);
+        else if (state.calSpan === 'month') date.setMonth(date.getMonth() + offset, 1);
+        else date.setFullYear(date.getFullYear() + offset, 0, 1);
+        patchState({ calAnchorDate: normalizeDate(date) });
+    }
+
+    function openFromCalendar(detail: { date: Date; notebook: Notebook; split: boolean; cell?: DailyNoteCell }) {
+        patchState({ form: 'workspace' });
+        openNote(detail.date, detail.notebook, detail.split, detail.cell);
+    }
+
+    function handleKeydown(event: KeyboardEvent) {
+        if (event.key === 'Escape' && state.form === 'workspace' && spotlightUid) {
+            spotlightUid = null;
+        }
+    }
+
+    onMount(() => {
+        window.addEventListener('keydown', handleKeydown);
+    });
+
+    onDestroy(() => {
+        window.removeEventListener('keydown', handleKeydown);
+    });
 </script>
 
 <div class="dnt-view fn__flex-1 fn__flex-column">
-    <ViewToolbar
-        {state}
-        {visibleDates}
-        {canNavigatePrevious}
-        {canNavigateNext}
-        {statusRevision}
-        on:state={(event) => setState(event.detail)}
-        on:navigate={(event) => navigate(event.detail)}
-        on:today={() => setState({ ...state, anchorDate: new Date() })}
-    />
+    {#if state.form === 'workspace'}
+        <div class="dnt-view__workspace">
+            <NavRail
+                hidden={state.railHidden}
+                width={state.railWidth}
+                miniCalOpen={state.miniCalOpen}
+                railTab={state.railTab}
+                wheelScrub={state.wheelScrub}
+                {lanes}
+                {focusedUid}
+                {statusRevision}
+                on:openCalendar={enterCalendar}
+                on:hide={() => patchState({ railHidden: true })}
+                on:resize={(event) => patchState({ railWidth: event.detail })}
+                on:toggleMiniCal={() => patchState({ miniCalOpen: !state.miniCalOpen })}
+                on:railTab={(event) => patchState({ railTab: event.detail })}
+                on:toggleWheelScrub={() => patchState({ wheelScrub: !state.wheelScrub })}
+                on:openNote={(event) => openNote(event.detail.date, event.detail.notebook, event.detail.split, event.detail.cell)}
+                on:openDayAll={(event) => openDayAll(event.detail.date, event.detail.notebooks)}
+            />
 
-    {#if state.form === 'content'}
-        {#if loadingTimeline}
-            <div class="dnt-view__empty">Loading...</div>
-        {:else if state.contentMode === 'timeline' && state.timelineFilter === 'existing' && lanes.length === 0}
-            <div class="dnt-view__empty"><strong>{i18n.DailyNoteView.NoExistingNotes}</strong><span>{i18n.DailyNoteView.SwitchToDaily}</span></div>
-        {:else}
-            <ContentLanes {app} {lanes} on:created={() => statusRevision += 1} />
-        {/if}
+            <AdaptiveGrid
+                {app}
+                {lanes}
+                {focusedUid}
+                {spotlightUid}
+                spotlightRatio={state.spotlightRatio}
+                railHidden={state.railHidden}
+                compactDensity={state.compactDensity}
+                on:showRail={() => patchState({ railHidden: false })}
+                on:openCalendar={enterCalendar}
+                on:focusLane={(event) => focusedUid = event.detail}
+                on:stepLaneDate={(event) => stepLaneDate(event.detail.uid, event.detail.offset)}
+                on:jumpToday={jumpFocusedToday}
+                on:toggleSpotlight={(event) => toggleSpotlight(event.detail)}
+                on:spotlightRatio={(event) => patchState({ spotlightRatio: event.detail })}
+                on:toggleCompact={() => patchState({ compactDensity: !state.compactDensity })}
+                on:addSplit={addSmartSplit}
+                on:closeLane={(event) => closeLane(event.detail)}
+                on:created={(event) => onLaneCreated(event.detail)}
+            />
+        </div>
     {:else}
         <CalendarGrid
-            span={state.span}
-            anchorDate={state.anchorDate}
-            on:selectDate={selectCalendarDate}
-            on:selectMonth={selectCalendarMonth}
+            {app}
+            span={state.calSpan}
+            anchorDate={state.calAnchorDate}
+            filterNotebookId={state.calFilterNotebookId}
+            drawerWidth={state.calDrawerWidth}
+            openLaneCount={lanes.length}
+            peek={calendarPeek}
+            {statusRevision}
+            on:backToWorkspace={() => patchState({ form: 'workspace' })}
+            on:span={(event) => patchState({ calSpan: event.detail })}
+            on:navigate={(event) => navigateCalendar(event.detail)}
+            on:today={() => patchState({ calAnchorDate: todayDate() })}
+            on:selectMonth={(event) => patchState({ calSpan: 'month', calAnchorDate: event.detail })}
+            on:filterNotebook={(event) => patchState({ calFilterNotebookId: event.detail })}
+            on:peek={(event) => calendarPeek = event.detail}
+            on:drawerWidth={(event) => patchState({ calDrawerWidth: event.detail })}
+            on:openInWorkspace={(event) => openFromCalendar(event.detail)}
+            on:created={() => statusRevision += 1}
         />
     {/if}
-
-    <ViewContextControl {state} on:state={(event) => setState(event.detail)} />
 </div>

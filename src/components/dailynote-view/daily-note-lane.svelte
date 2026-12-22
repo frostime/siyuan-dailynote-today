@@ -2,7 +2,7 @@
     import { createEventDispatcher } from "svelte";
     import { showMessage } from "siyuan";
     import { createDailyNoteCell, resolveDailyNoteCell } from "@/func/dailynote-view";
-    import { dateKey } from "@/func/dailynote-view/state";
+    import { dateKey, notebookAccentColor, weekdayBadgeLabel } from "@/func/dailynote-view/state";
     import { i18n } from "@/utils";
     import ProtyleHost from "./protyle-host.svelte";
     import MissingDailyNote from "./missing-daily-note.svelte";
@@ -10,8 +10,21 @@
 
     export let app: any;
     export let lane: DailyNoteLane;
+    export let focused = false;
+    export let compact = false;
+    export let canSpotlight = false;
+    export let spotlighted = false;
+    export let canClose = false;
+    export let showDateStep = true;
+    export let hideHeader = false;
 
-    const dispatch = createEventDispatcher<{ created: void }>();
+    const dispatch = createEventDispatcher<{
+        focus: void;
+        stepDate: number;
+        toggleSpotlight: void;
+        close: void;
+        created: { laneKey: string; cell: DailyNoteCell };
+    }>();
 
     let loading = true;
     let cell: DailyNoteCell | null = null;
@@ -19,6 +32,8 @@
     let resolvingKey = '';
     let creating = false;
     let failed = false;
+
+    $: accent = lane ? notebookAccentColor(lane.notebook.id) : '';
 
     async function refresh(force = false) {
         const key = lane.key;
@@ -60,7 +75,8 @@
                 return;
             }
             cell = createdCell;
-            dispatch('created');
+            resolvedKey = lane.key;
+            dispatch('created', { laneKey: lane.key, cell: createdCell });
         } catch (error) {
             reportCreateFailure(error);
         } finally {
@@ -68,9 +84,9 @@
         }
     }
 
-    function statusText(cell: DailyNoteCell) {
-        if (cell.status === 'single') return i18n.DailyNoteView.exists;
-        if (cell.status === 'missing') return i18n.DailyNoteView.Missing;
+    function statusText(currentCell: DailyNoteCell) {
+        if (currentCell.status === 'single') return i18n.DailyNoteView.exists;
+        if (currentCell.status === 'missing') return i18n.DailyNoteView.Missing;
         return i18n.DailyNoteView.Duplicate;
     }
 
@@ -85,17 +101,71 @@
     }
 </script>
 
-<article class="dnt-view__lane">
-    <header class="dnt-view__lane-head">
-        <div class="dnt-view__lane-title" title="{lane.notebook.name} / {dateKey(lane.date)}">
-            <span>{lane.notebook.name}</span>
-            <span class="dnt-view__lane-separator">/</span>
-            <span>{dateKey(lane.date)}</span>
-        </div>
-        {#if cell}
-            <span class="dnt-view__status dnt-view__status--{cell.status}">{statusText(cell)}</span>
-        {/if}
-    </header>
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+<article
+    class="dnt-view__lane"
+    class:dnt-view__lane--focused={focused}
+    class:dnt-view__lane--compact={compact}
+    on:mousedown={() => dispatch('focus')}
+>
+    {#if !hideHeader}
+        <header
+            class="dnt-view__lane-head"
+            title={canSpotlight ? i18n.DailyNoteView.SpotlightDoubleClickHint : `${lane.notebook.name} / ${dateKey(lane.date)}`}
+            on:dblclick={() => canSpotlight && dispatch('toggleSpotlight')}
+        >
+            {#if spotlighted}
+                <span class="dnt-view__spot-pill">{i18n.DailyNoteView.Enlarged}</span>
+            {/if}
+            <span class="dnt-view__nb-badge" title={lane.notebook.name}>
+                <span class="dnt-view__dot" style="background: {accent};"></span>
+                <span class="dnt-view__nb-badge-text">{lane.notebook.name}</span>
+            </span>
+
+            <div class="dnt-view__lane-datewrap">
+                {#if showDateStep}
+                    <button
+                        class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
+                        aria-label="prev-day"
+                        on:click|stopPropagation={() => dispatch('stepDate', -1)}
+                    >‹</button>
+                {/if}
+                <span class="dnt-view__lane-date">{dateKey(lane.date)}</span>
+                <span class="dnt-view__lane-dow">{weekdayBadgeLabel(lane.date)}</span>
+                {#if showDateStep}
+                    <button
+                        class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
+                        aria-label="next-day"
+                        on:click|stopPropagation={() => dispatch('stepDate', 1)}
+                    >›</button>
+                {/if}
+            </div>
+
+            <div class="dnt-view__spacer"></div>
+
+            {#if cell && cell.status !== 'single'}
+                <span class="dnt-view__status dnt-view__status--{cell.status}">{statusText(cell)}</span>
+            {/if}
+
+            {#if canSpotlight}
+                <button
+                    class="dnt-view__chipbtn"
+                    class:dnt-view__chipbtn--on={spotlighted}
+                    title={spotlighted ? i18n.DailyNoteView.RestoreGrid : i18n.DailyNoteView.EnlargeHalf}
+                    on:click|stopPropagation={() => dispatch('toggleSpotlight')}
+                >{spotlighted ? `⤡ ${i18n.DailyNoteView.Restore}` : `⤢ ${i18n.DailyNoteView.Enlarge}`}</button>
+            {/if}
+
+            {#if canClose}
+                <button
+                    class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
+                    title={i18n.DailyNoteView.CloseTile}
+                    aria-label={i18n.DailyNoteView.CloseTile}
+                    on:click|stopPropagation={() => dispatch('close')}
+                >×</button>
+            {/if}
+        </header>
+    {/if}
 
     {#if loading}
         <div class="dnt-view__empty">Loading...</div>
