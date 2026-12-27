@@ -198,6 +198,27 @@ function bindReservationDatePicker(fragment: HTMLElement, dialogElement: HTMLEle
 }
 
 
+export function parseLocalCalendarDate(yearStr: string, monthStr: string, dayStr: string): Date | null {
+    const trimmedYear = `${yearStr ?? ''}`.trim();
+    const rawYear = Number(trimmedYear);
+    const year = trimmedYear.length === 2 && Number.isInteger(rawYear) ? 2000 + rawYear : rawYear;
+    const month = Number(monthStr);
+    const day = Number(dayStr);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+        return null;
+    }
+    const date = new Date(year, month - 1, day);
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+    ) {
+        return null;
+    }
+    return date;
+}
+
 export async function reserveBlock(blockId) {
     let block = await serverApi.getBlockByID(blockId);
     let kram = await serverApi.getBlockKramdown(block.id);
@@ -219,9 +240,10 @@ export async function reserveBlock(blockId) {
             // console.log(rule.pattern, match);
             if (match && match.index < resIndex) {
                 let [year, month, day] = rule.parse(match);
-                //防止出现匹配到的日期是无效的情况
-                let date = new Date(`${year}-${month}-${day}`);
-                if (date.toString() !== 'Invalid Date') {
+                // Use numeric local-date construction so WebKit/iOS Safari accepts single-digit month/day
+                // and invalid calendar dates like Feb 30 are rejected.
+                let date = parseLocalCalendarDate(year, month, day);
+                if (date) {
                     resIndex = match.index;
                     resDate = date;
                     resMatch = match;
