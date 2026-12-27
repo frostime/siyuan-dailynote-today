@@ -17,6 +17,7 @@
     export let canClose = false;
     export let showDateStep = true;
     export let hideHeader = false;
+    export let statusRevision = 0;
 
     const dispatch = createEventDispatcher<{
         focus: void;
@@ -32,6 +33,7 @@
     let resolvingKey = '';
     let creating = false;
     let failed = false;
+    let lastRevision = statusRevision;
 
     $: accent = lane ? notebookAccentColor(lane.notebook.id) : '';
 
@@ -98,6 +100,15 @@
         failed = false;
     } else if (lane?.key && lane.key !== resolvedKey && lane.key !== resolvingKey) {
         refresh();
+    }
+
+    // Re-check missing/failed tiles silently when external Daily Note changes occur,
+    // without disturbing already-mounted live Protyle editors.
+    $: if (statusRevision !== lastRevision) {
+        lastRevision = statusRevision;
+        if (!loading && !creating && (failed || cell?.status === 'missing')) {
+            refresh(true);
+        }
     }
 </script>
 

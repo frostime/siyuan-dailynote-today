@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { createEventDispatcher, onDestroy } from "svelte";
+    import { createEventDispatcher, onDestroy, tick } from "svelte";
     import { Menu } from "siyuan";
     import {
         addDays,
@@ -10,7 +10,6 @@
         normalizeDate,
         notebookAccentColor,
         notebookShortLabel,
-        parseDateKey,
         shortWeekdayLabel,
         todayDate,
         visibleNotebooks,
@@ -62,13 +61,14 @@
 
     const dispatch = createEventDispatcher<{
         openCalendar: void;
+        refresh: void;
         hide: void;
         resize: number;
         toggleMiniCal: void;
         railTab: DailyNoteViewRailTab;
         toggleWheelScrub: void;
         openNote: { date: Date; notebook: Notebook; split: boolean; cell?: DailyNoteCell };
-        openDayAll: { date: Date; notebooks: Notebook[] };
+        openDayAll: { date: Date; entries: { notebook: Notebook; cell?: DailyNoteCell }[] };
     }>();
 
     let notebooks: Notebook[] = visibleNotebooks();
@@ -89,7 +89,8 @@
     let lastMiniCalKey = '';
     let lastRevision = -1;
 
-    // Decoupled instant scrub cursor + debounced Protyle mount.
+    // Decoupled instant scrub cursor + debounced Protyle mount (Feed only, zero layout shift).
+    let feedScrollEl: HTMLDivElement;
     let scrubPreview: ScrubPreview | null = null;
     let scrubTimer: ReturnType<typeof setTimeout> | null = null;
     let lastWheelAt = 0;
@@ -114,7 +115,6 @@
     $: rangeDates = buildDescendingDateList(rangeStart, rangeEnd);
     $: miniCalCells = buildMonthGridCells(miniCalMonth.getFullYear(), miniCalMonth.getMonth());
 
-    // Handle initial load and external statusRevision invalidations (e.g., after creating a note).
     $: if (statusRevision !== lastRevision) {
         lastRevision = statusRevision;
         notebooks = visibleNotebooks();
@@ -260,6 +260,13 @@
         return list.filter((nb) => (byNotebook.get(nb.id)?.length || 0) > 0);
     }
 
+    function buildDayEntries(dateStr: string, list: Notebook[], map: DailyNoteDateMap) {
+        return notebooksWithDocsOn(dateStr, list, map).map((notebook) => ({
+            notebook,
+            cell: buildCellFromIndexDocs(docsAt(dateStr, notebook.id, map)),
+        }));
+    }
+
     function buildFeedItems(
         dates: Date[],
         list: Notebook[],
@@ -311,6 +318,16 @@
         dispatch('openNote', { date, notebook, split, cell });
     }
 
+    function emitOpenDayAll(date: Date, entries: { notebook: Notebook; cell?: DailyNoteCell }[]) {
+        cancelScrub();
+        if (entries.length === 0) return;
+        if (entries.length === 1) {
+            dispatch('openNote', { date, notebook: entries[0].notebook, split: false, cell: entries[0].cell });
+            return;
+        }
+        dispatch('openDayAll', { date, entries });
+    }
+
     function shiftMiniMonth(offset: number) {
         miniCalMonth = new Date(miniCalMonth.getFullYear(), miniCalMonth.getMonth() + offset, 1);
     }
@@ -333,7 +350,6 @@
         const currentNotebook = focusedLane?.notebook || notebooks[0];
         if (!currentNotebook) return;
 
-        // If user jumped outside current matrix/feed window, re-anchor the window cleanly around this date.
         if (normalized < rangeStart || normalized > rangeEnd) {
             reanchorRangeAround(normalized);
         }
@@ -348,13 +364,18 @@
         emitOpenImmediate(date, notebook, event.shiftKey || event.ctrlKey || event.metaKey, rangeMap);
     }
 
+    // Clicking a matrix row date label opens all existing daily notes of that day at once.
     function pickMatrixDate(date: Date) {
         const key = dateKey(date);
+        const entries = buildDayEntries(key, notebooks, rangeMap);
+        if (entries.length > 0) {
+            emitOpenDayAll(date, entries);
+            return;
+        }
         const currentNotebook = focusedLane?.notebook || notebooks[0];
-        if (!currentNotebook) return;
-        const hasCurrent = docsAt(key, currentNotebook.id, rangeMap).length > 0;
-        const fallbackExisting = notebooksWithDocsOn(key, notebooks, rangeMap)[0];
-        emitOpenImmediate(date, hasCurrent ? currentNotebook : (fallbackExisting || currentNotebook), false, rangeMap);
+        if (currentNotebook) {
+            emitOpenImmediate(date, currentNotebook, false, rangeMap);
+        }
     }
 
     function pickNotebookColumn(notebook: Notebook) {
@@ -376,7 +397,7 @@
         event.preventDefault();
         event.stopPropagation();
         const key = dateKey(date);
-        const dayNotebooks = notebooksWithDocsOn(key, notebooks, rangeMap);
+        const dayEntries = buildDayEntries(key, notebooks, rangeMap);
         const menu = new Menu('dnt-view-matrix-cell');
         menu.addItem({
             label: i18n.DailyNoteView.OpenInFocused,
@@ -388,24 +409,29 @@
             icon: 'iconSplitLR',
             click: () => emitOpenImmediate(date, notebook, true, rangeMap),
         });
-        if (dayNotebooks.length > 0) {
+        if (dayEntries.length > 0) {
             menu.addSeparator();
             menu.addItem({
-                label: `${i18n.DailyNoteView.OpenAllOfDay} (${dayNotebooks.length})`,
+                label: `${i18n.DailyNoteView.OpenAllOfDay} (${dayEntries.length})`,
                 icon: 'iconLayout',
-                click: () => {
-                    cancelScrub();
-                    dispatch('openDayAll', { date, notebooks: dayNotebooks });
-                },
+                click: () => emitOpenDayAll(date, dayEntries),
             });
         }
         menu.open({ x: event.clientX, y: event.clientY });
     }
 
-    // ── Decoupled Wheel Scrub (0ms cursor highlight + 220ms Protyle mount) ───
+    // ── Feed-only Wheel Scrub (0ms highlight + auto scrollIntoView + 220ms Protyle mount) ──
+
+    async function scrollActiveFeedItemIntoView(itemKey: string) {
+        await tick();
+        if (!feedScrollEl) return;
+        const target = feedScrollEl.querySelector(`[data-feed-key="${CSS.escape(itemKey)}"]`) as HTMLElement | null;
+        target?.scrollIntoView({ block: 'nearest' });
+    }
 
     function scheduleScrubCommit(preview: ScrubPreview) {
         scrubPreview = preview;
+        void scrollActiveFeedItemIntoView(laneKey(preview.date, preview.notebook.id));
         clearScrubTimer();
         scrubTimer = setTimeout(() => {
             scrubTimer = null;
@@ -421,47 +447,6 @@
         }, WHEEL_COMMIT_DEBOUNCE_MS);
     }
 
-    function handleMatrixWheel(event: WheelEvent) {
-        if (!wheelScrub && !event.altKey) return;
-        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-        event.preventDefault();
-        const now = Date.now();
-        if (now - lastWheelAt < WHEEL_STEP_THROTTLE_MS) return;
-        lastWheelAt = now;
-
-        const existingDateKeys = Array.from(rangeMap.keys()).sort().reverse();
-        if (existingDateKeys.length === 0) return;
-        const currentDateStr = scrubPreview ? scrubPreview.dateStr : (focusedLane ? dateKey(focusedLane.date) : todayKey);
-        const currentNotebook = scrubPreview ? scrubPreview.notebook : (focusedLane?.notebook || notebooks[0]);
-
-        const currentIndex = existingDateKeys.indexOf(currentDateStr);
-        const step = event.deltaY > 0 ? 1 : -1;
-        const nextIndex = currentIndex === -1
-            ? 0
-            : Math.max(0, Math.min(existingDateKeys.length - 1, currentIndex + step));
-
-        // Automatically prefetch earlier 30 days when scrubbing near the end of loaded range.
-        if (step > 0 && nextIndex >= existingDateKeys.length - 3) {
-            void loadEarlierChunk();
-        }
-
-        const nextKey = existingDateKeys[nextIndex];
-        if (!nextKey || nextKey === currentDateStr) return;
-
-        const nextNotebook = (currentNotebook && docsAt(nextKey, currentNotebook.id, rangeMap).length > 0)
-            ? currentNotebook
-            : (notebooksWithDocsOn(nextKey, notebooks, rangeMap)[0] || currentNotebook);
-        if (!nextNotebook) return;
-
-        const docs = docsAt(nextKey, nextNotebook.id, rangeMap);
-        scheduleScrubCommit({
-            date: parseDateKey(nextKey),
-            dateStr: nextKey,
-            notebook: nextNotebook,
-            cell: buildCellFromIndexDocs(docs),
-        });
-    }
-
     function handleFeedWheel(event: WheelEvent) {
         if ((!wheelScrub && !event.altKey) || feedItems.length === 0) return;
         event.preventDefault();
@@ -475,9 +460,15 @@
             (item) => item.dateStr === currentDateStr && item.notebook.id === currentNotebookId,
         );
         const step = event.deltaY > 0 ? 1 : -1;
-        const nextIndex = currentIndex === -1
-            ? 0
-            : Math.max(0, Math.min(feedItems.length - 1, currentIndex + step));
+
+        let nextIndex: number;
+        if (currentIndex === -1) {
+            if (step < 0) return;
+            nextIndex = 0;
+        } else {
+            nextIndex = Math.max(0, Math.min(feedItems.length - 1, currentIndex + step));
+            if (nextIndex === currentIndex) return;
+        }
 
         if (step > 0 && nextIndex >= feedItems.length - 3) {
             void loadEarlierChunk();
@@ -518,6 +509,12 @@
             <button class="b3-button b3-button--outline dnt-view__rail-calbtn" on:click={() => dispatch('openCalendar')}>
                 {i18n.DailyNoteView.BigCalendar}
             </button>
+            <button
+                class="dnt-view__iconbtn dnt-view__iconbtn--sm"
+                title={i18n.DailyNoteView.Refresh}
+                aria-label={i18n.DailyNoteView.Refresh}
+                on:click={() => dispatch('refresh')}
+            >↻</button>
             <button
                 class="dnt-view__iconbtn dnt-view__iconbtn--sm"
                 title={i18n.DailyNoteView.HideNav}
@@ -570,26 +567,22 @@
             <div class="dnt-view__seg dnt-view__seg--compact">
                 <button
                     class:dnt-view__seg-item--on={railTab === 'matrix'}
-                    on:click={() => dispatch('railTab', 'matrix')}
+                    on:click={() => { cancelScrub(); dispatch('railTab', 'matrix'); }}
                 >{i18n.DailyNoteView.Matrix}</button>
                 <button
                     class:dnt-view__seg-item--on={railTab === 'feed'}
                     on:click={() => dispatch('railTab', 'feed')}
                 >{i18n.DailyNoteView.Feed}</button>
             </div>
-            <button
-                class="dnt-view__chipbtn"
-                class:dnt-view__chipbtn--on={wheelScrub}
-                title={i18n.DailyNoteView.WheelScrubHint}
-                on:click={() => dispatch('toggleWheelScrub')}
-            >⚡{i18n.DailyNoteView.WheelScrub}</button>
+            {#if railTab === 'feed'}
+                <button
+                    class="dnt-view__chipbtn"
+                    class:dnt-view__chipbtn--on={wheelScrub}
+                    title={i18n.DailyNoteView.WheelScrubHint}
+                    on:click={() => dispatch('toggleWheelScrub')}
+                >⚡{i18n.DailyNoteView.WheelScrub}</button>
+            {/if}
         </div>
-
-        {#if scrubPreview}
-            <div class="dnt-view__scrub-banner">
-                ⚡ {scrubPreview.dateStr} · {scrubPreview.notebook.name}
-            </div>
-        {/if}
 
         {#if isReanchoredEarlier}
             <div class="dnt-view__rail-reanchor">
@@ -600,7 +593,7 @@
         {/if}
 
         {#if railTab === 'matrix'}
-            <div class="dnt-view__matrix-scroll" on:wheel|nonpassive={handleMatrixWheel} on:scroll={handleListScroll}>
+            <div class="dnt-view__matrix-scroll" on:scroll={handleListScroll}>
                 <div class="dnt-view__matrix-inner">
                     <div class="dnt-view__matrix-head">
                         <span class="dnt-view__matrix-datecol">{i18n.DailyNoteView.DateColumn}</span>
@@ -618,6 +611,7 @@
 
                     {#each rangeDates as date (dateKey(date))}
                         {@const key = dateKey(date)}
+                        {@const dayDocCount = notebooksWithDocsOn(key, notebooks, rangeMap).length}
                         <div
                             class="dnt-view__matrix-row"
                             class:dnt-view__matrix-row--focus={key === effectiveDateKey}
@@ -626,7 +620,7 @@
                             <button
                                 class="dnt-view__matrix-datebtn"
                                 class:dnt-view__matrix-datebtn--today={key === todayKey}
-                                title={key}
+                                title={dayDocCount > 1 ? `${key} · ${i18n.DailyNoteView.OpenAllOfDay} (${dayDocCount})` : key}
                                 on:click={() => pickMatrixDate(date)}
                             >
                                 {key.slice(5)} {shortWeekdayLabel(date)}
@@ -679,13 +673,23 @@
                 {/each}
             </div>
 
-            <div class="dnt-view__feed-scroll" on:wheel|nonpassive={handleFeedWheel} on:scroll={handleListScroll}>
+            <div class="dnt-view__feed-scroll" bind:this={feedScrollEl} on:wheel|nonpassive={handleFeedWheel} on:scroll={handleListScroll}>
                 {#if feedGroups.length === 0 && !loadingRange}
                     <div class="dnt-view__rail-empty">{i18n.DailyNoteView.NoExistingNotes}</div>
                 {:else}
                     {#each feedGroups as group (group.dateStr)}
                         <div class="dnt-view__feed-day">
                             <span>{group.dateStr.slice(5)} {shortWeekdayLabel(group.date)}{group.dateStr === todayKey ? ` · ${i18n.DailyNoteView.Today}` : ''}</span>
+                            {#if group.items.length > 1}
+                                <button
+                                    class="dnt-view__textbtn dnt-view__feed-day-openall"
+                                    title={`${i18n.DailyNoteView.OpenAllOfDay} (${group.items.length})`}
+                                    on:click={() => emitOpenDayAll(
+                                        group.date,
+                                        group.items.map((item) => ({ notebook: item.notebook, cell: buildCellFromIndexDocs(item.docs) })),
+                                    )}
+                                >{i18n.DailyNoteView.OpenDayAllShort}</button>
+                            {/if}
                         </div>
                         {#each group.items as item (`${item.dateStr}:${item.notebook.id}`)}
                             {@const itemKey = `${item.dateStr}:${item.notebook.id}`}
@@ -695,6 +699,7 @@
                                 class="dnt-view__feed-item"
                                 class:dnt-view__feed-item--focused={isFocused}
                                 class:dnt-view__feed-item--open={isOpen && !isFocused}
+                                data-feed-key={itemKey}
                                 role="button"
                                 tabindex="0"
                                 on:click={(event) => emitOpenImmediate(item.date, item.notebook, event.shiftKey || event.ctrlKey || event.metaKey, rangeMap)}

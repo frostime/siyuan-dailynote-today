@@ -62,11 +62,13 @@ interface I18n {
         NavRail: string;
         NoExistingNotes: string;
         OpenAllOfDay: string;
+        OpenDayAllShort: string;
         OpenDuplicateDocs: string;
         OpenInFocused: string;
         OpenInNewSplit: string;
         OpenInWorkspace: string;
         OpenView: string;
+        Refresh: string;
         ResizeHint: string;
         Restore: string;
         RestoreGrid: string;

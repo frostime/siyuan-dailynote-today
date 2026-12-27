@@ -46,6 +46,7 @@
         peek: DailyNoteViewCalendarPeek;
         drawerWidth: number;
         openInWorkspace: { date: Date; notebook: Notebook; split: boolean; cell?: DailyNoteCell };
+        openDayAllInWorkspace: { date: Date; entries: { notebook: Notebook; cell?: DailyNoteCell }[] };
         created: void;
     }>();
 
@@ -101,6 +102,7 @@
         ? createLane('cal-peek', peek.date, peekNotebook, peek.cell)
         : null;
     $: peekDayEntries = buildDayEntries(peek && peek.kind === 'day' ? peek.date : null, notebooks, indexMap);
+    $: peekDayExisting = peekDayEntries.filter((entry) => entry.docs.length > 0);
 
     async function refreshCalendar(currentSpan: DailyNoteViewSpan, currentAnchor: Date, revision: number) {
         const key = `${currentSpan}:${dateKey(currentAnchor)}:${revision}`;
@@ -369,6 +371,7 @@
                             {app}
                             lane={peekLane}
                             hideHeader={true}
+                            {statusRevision}
                             on:created={() => dispatch('created')}
                         />
                     </div>
@@ -376,6 +379,18 @@
                     <header class="dnt-view__peek-head">
                         <strong>{dateKey(peek.date)} ({weekdayBadgeLabel(peek.date)})</strong>
                         <div class="dnt-view__spacer"></div>
+                        {#if peekDayExisting.length > 1}
+                            <button
+                                class="dnt-view__chipbtn dnt-view__chipbtn--on"
+                                on:click={() => dispatch('openDayAllInWorkspace', {
+                                    date: peek.date,
+                                    entries: peekDayExisting.map((entry) => ({
+                                        notebook: entry.notebook,
+                                        cell: buildCellFromIndexDocs(entry.docs),
+                                    })),
+                                })}
+                            >↗ {i18n.DailyNoteView.OpenDayAllShort} ({peekDayExisting.length})</button>
+                        {/if}
                         <button
                             class="dnt-view__iconbtn dnt-view__iconbtn--xs dnt-view__iconbtn--ghost"
                             aria-label="close-drawer"

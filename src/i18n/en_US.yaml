@@ -82,11 +82,13 @@ DailyNoteView:
   NavRail: Sidebar
   NoExistingNotes: No Daily Notes in this range
   OpenAllOfDay: Open all existing notes of this day
+  OpenDayAllShort: Open all
   OpenDuplicateDocs: Open duplicate docs
   OpenInFocused: Open in focused pane
   OpenInNewSplit: Open in new split pane
   OpenInWorkspace: Open in Workspace
   OpenView: Open Daily Note View
+  Refresh: Refresh Daily Notes
   ResizeHint: Drag to resize
   Restore: Restore
   RestoreGrid: Restore grid
@@ -95,7 +97,7 @@ DailyNoteView:
   Today: Today
   Week: Week
   WheelScrub: Wheel
-  WheelScrubHint: Scroll over the sidebar to step through notes (or hold Alt + wheel)
+  WheelScrubHint: Scroll over the Feed list to step through notes (or hold Alt + wheel)
   Year: Year
   exists: Exists
   title: Daily Note View

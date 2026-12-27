@@ -21,6 +21,7 @@
     export let spotlightRatio = 54;
     export let railHidden = false;
     export let compactDensity = true;
+    export let statusRevision = 0;
 
     const dispatch = createEventDispatcher<{
         showRail: void;
@@ -194,6 +195,7 @@
                         canSpotlight={true}
                         spotlighted={true}
                         canClose={lanes.length > 1}
+                        {statusRevision}
                         on:focus={() => dispatch('focusLane', spotlightLane.uid)}
                         on:stepDate={(event) => dispatch('stepLaneDate', { uid: spotlightLane.uid, offset: event.detail })}
                         on:toggleSpotlight={() => dispatch('toggleSpotlight', spotlightLane.uid)}
@@ -223,6 +225,7 @@
                             canSpotlight={true}
                             spotlighted={false}
                             canClose={lanes.length > 1}
+                            {statusRevision}
                             on:focus={() => dispatch('focusLane', lane.uid)}
                             on:stepDate={(event) => dispatch('stepLaneDate', { uid: lane.uid, offset: event.detail })}
                             on:toggleSpotlight={() => dispatch('toggleSpotlight', lane.uid)}
@@ -246,6 +249,7 @@
                         canSpotlight={lanes.length > 1}
                         spotlighted={false}
                         canClose={lanes.length > 1}
+                        {statusRevision}
                         on:focus={() => dispatch('focusLane', lane.uid)}
                         on:stepDate={(event) => dispatch('stepLaneDate', { uid: lane.uid, offset: event.detail })}
                         on:toggleSpotlight={() => dispatch('toggleSpotlight', lane.uid)}

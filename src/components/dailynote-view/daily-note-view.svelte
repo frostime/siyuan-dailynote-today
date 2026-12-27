@@ -1,5 +1,7 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte";
+    import { eventBus } from "@/event-bus";
+    import { plugin } from "@/utils";
     import {
         addDays,
         createLane,
@@ -14,6 +16,17 @@
     import AdaptiveGrid from "./adaptive-grid.svelte";
     import CalendarGrid from "./calendar-grid.svelte";
 
+    const DOC_TREE_WS_CMDS = new Set([
+        'create',
+        'created',
+        'removeDoc',
+        'rename',
+        'moveDoc',
+        'reloadFiletree',
+        'mount',
+        'unmount',
+    ]);
+
     export let app: any;
 
     let state: DailyNoteViewState = defaultDailyNoteViewState();
@@ -23,6 +36,7 @@
     let spotlightUid: string | null = null;
     let calendarPeek: DailyNoteViewCalendarPeek = null;
     let statusRevision = 0;
+    let externalRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
     function nextUid(): string {
         return `lane-${uidSeq++}`;
@@ -77,10 +91,10 @@
         focusedUid = target.uid;
     }
 
-    function openDayAll(date: Date, notebooksForDay: Notebook[]) {
-        if (notebooksForDay.length === 0) return;
+    function openDayAll(date: Date, entries: { notebook: Notebook; cell?: DailyNoteCell }[]) {
+        if (entries.length === 0) return;
         const normalized = normalizeDate(date);
-        const next = notebooksForDay.map((notebook) => createLane(nextUid(), normalized, notebook));
+        const next = entries.map((entry) => createLane(nextUid(), normalized, entry.notebook, entry.cell));
         lanes = next;
         focusedUid = next[0].uid;
         spotlightUid = null;
@@ -189,6 +203,44 @@
         openNote(detail.date, detail.notebook, detail.split, detail.cell);
     }
 
+    function openDayAllFromCalendar(detail: { date: Date; entries: { notebook: Notebook; cell?: DailyNoteCell }[] }) {
+        patchState({ form: 'workspace' });
+        openDayAll(detail.date, detail.entries);
+    }
+
+    function triggerManualRefresh() {
+        if (externalRefreshTimer !== null) {
+            clearTimeout(externalRefreshTimer);
+            externalRefreshTimer = null;
+        }
+        statusRevision += 1;
+    }
+
+    function scheduleExternalRefresh(delayMs = 700) {
+        if (externalRefreshTimer !== null) {
+            clearTimeout(externalRefreshTimer);
+        }
+        externalRefreshTimer = setTimeout(() => {
+            externalRefreshTimer = null;
+            statusRevision += 1;
+        }, delayMs);
+    }
+
+    function onWsMain(event: CustomEvent<{ cmd?: string }>) {
+        const cmd = event?.detail?.cmd;
+        if (cmd && DOC_TREE_WS_CMDS.has(cmd)) {
+            scheduleExternalRefresh(700);
+        }
+    }
+
+    function onExternalStructureEvent() {
+        scheduleExternalRefresh(700);
+    }
+
+    function onPluginDailyNoteChanged() {
+        scheduleExternalRefresh(500);
+    }
+
     function handleKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape' && state.form === 'workspace' && spotlightUid) {
             spotlightUid = null;
@@ -197,10 +249,26 @@
 
     onMount(() => {
         window.addEventListener('keydown', handleKeydown);
+        eventBus.subscribe(eventBus.EventDailyNoteChanged, onPluginDailyNoteChanged);
+        eventBus.subscribe(eventBus.EventUpdateAll, onPluginDailyNoteChanged);
+        plugin?.eventBus.on('ws-main', onWsMain);
+        plugin?.eventBus.on('sync-end', onExternalStructureEvent);
+        plugin?.eventBus.on('opened-notebook', onExternalStructureEvent);
+        plugin?.eventBus.on('closed-notebook', onExternalStructureEvent);
     });
 
     onDestroy(() => {
         window.removeEventListener('keydown', handleKeydown);
+        eventBus.unSubscribe(eventBus.EventDailyNoteChanged, onPluginDailyNoteChanged);
+        eventBus.unSubscribe(eventBus.EventUpdateAll, onPluginDailyNoteChanged);
+        plugin?.eventBus.off('ws-main', onWsMain);
+        plugin?.eventBus.off('sync-end', onExternalStructureEvent);
+        plugin?.eventBus.off('opened-notebook', onExternalStructureEvent);
+        plugin?.eventBus.off('closed-notebook', onExternalStructureEvent);
+        if (externalRefreshTimer !== null) {
+            clearTimeout(externalRefreshTimer);
+            externalRefreshTimer = null;
+        }
     });
 </script>
 
@@ -217,13 +285,14 @@
                 {focusedUid}
                 {statusRevision}
                 on:openCalendar={enterCalendar}
+                on:refresh={triggerManualRefresh}
                 on:hide={() => patchState({ railHidden: true })}
                 on:resize={(event) => patchState({ railWidth: event.detail })}
                 on:toggleMiniCal={() => patchState({ miniCalOpen: !state.miniCalOpen })}
                 on:railTab={(event) => patchState({ railTab: event.detail })}
                 on:toggleWheelScrub={() => patchState({ wheelScrub: !state.wheelScrub })}
                 on:openNote={(event) => openNote(event.detail.date, event.detail.notebook, event.detail.split, event.detail.cell)}
-                on:openDayAll={(event) => openDayAll(event.detail.date, event.detail.notebooks)}
+                on:openDayAll={(event) => openDayAll(event.detail.date, event.detail.entries)}
             />
 
             <AdaptiveGrid
@@ -234,6 +303,7 @@
                 spotlightRatio={state.spotlightRatio}
                 railHidden={state.railHidden}
                 compactDensity={state.compactDensity}
+                {statusRevision}
                 on:showRail={() => patchState({ railHidden: false })}
                 on:openCalendar={enterCalendar}
                 on:focusLane={(event) => focusedUid = event.detail}
@@ -266,6 +336,7 @@
             on:peek={(event) => calendarPeek = event.detail}
             on:drawerWidth={(event) => patchState({ calDrawerWidth: event.detail })}
             on:openInWorkspace={(event) => openFromCalendar(event.detail)}
+            on:openDayAllInWorkspace={(event) => openDayAllFromCalendar(event.detail)}
             on:created={() => statusRevision += 1}
         />
     {/if}

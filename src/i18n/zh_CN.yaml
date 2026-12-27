@@ -71,11 +71,13 @@ DailyNoteView:
   NavRail: 导航
   NoExistingNotes: 当前范围还没有日记
   OpenAllOfDay: 展开当日全部已有日记
+  OpenDayAllShort: 全部打开
   OpenDuplicateDocs: 打开重复文档
   OpenInFocused: 在当前焦点栏打开
   OpenInNewSplit: 新开分栏并排编辑
   OpenInWorkspace: 写作台打开
   OpenView: 打开日记视图
+  Refresh: 刷新日记状态
   ResizeHint: 拖动调整宽度
   Restore: 还原
   RestoreGrid: 还原网格
@@ -84,7 +86,7 @@ DailyNoteView:
   Today: 今日
   Week: 周
   WheelScrub: 滚轮
-  WheelScrubHint: 开启后，悬停导航区滚轮直接切换焦点栏（也可按住 Alt 滚轮）
+  WheelScrubHint: 开启后，在摘要列表滚轮直接切换焦点栏（也可按住 Alt 滚轮）
   Year: 年
   exists: 已创建
   title: 日记视图

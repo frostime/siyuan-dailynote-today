@@ -28,7 +28,7 @@ Daily Note View 使用 SiYuan 官方 Protyle 渲染和编辑日记文档，而�
 | `render.background` | `false` | 不渲染文档背景。 |
 | `render.title` | `true` | 渲染并允许编辑文档标题。 |
 | `render.gutter` | `true` | 显示块标及其操作入口。 |
-| `render.scroll` | `true` | 初始化 Protyle 的动态滚动控制条；使用 `cb-get-all` 全量加载时上游可能将控制条隐藏。它不是普通内容滚动，也不是底部留白开关。 |
+| `render.scroll` | `false` | 禁用 Protyle 的动态滚动控制条（`.protyle-scroll`）；视图使用 `cb-get-all` 全量加载，不需要动态分块滑条，关闭它可避免与 `.protyle-content` 原生滚动条叠加成双滚动条。 |
 | `render.breadcrumb` | `true` | 显示面包屑。 |
 | `render.breadcrumbDocName` | `false` | 面包屑不额外显示文档名。 |
 
@@ -63,7 +63,7 @@ Protyle constructor
 
 | 层级 | 选择器 | 当前行为 |
 |---|---|---|
-| 视图宿主 | `.dnt-view__protyle` | `overflow-y: auto`，由项目布局提供栏位滚动空间。 |
+| 视图宿主 | `.dnt-view__protyle` | `display: flex; flex-direction: column; overflow: hidden`，仅提供弹性高度约束，不产生外层滚动条。 |
 | Protyle 内容区 | `.protyle-content` | 官方样式为 `overflow: auto; flex: 1`，承载编辑器内容滚动。 |
 | 编辑内容 | `.protyle-wysiwyg` | 承载块内容和官方 padding；打字机模式的底部留白属于这一层。 |
 
