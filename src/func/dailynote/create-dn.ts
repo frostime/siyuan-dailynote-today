@@ -1,4 +1,5 @@
 import * as serverApi from '@/serverApi';
+import { eventBus } from '@/event-bus';
 import { app } from '@/utils';
 
 import { formatDate } from './basic';
@@ -18,5 +19,6 @@ export async function createDailyNote(notebook: Notebook, date?: Date): Promise<
     if (response.code !== 0 || typeof docId !== 'string' || !docId) {
         throw new Error(`创建日记失败: ${response.msg || '未返回文档 ID'}`);
     }
+    eventBus.publish(eventBus.EventDailyNoteChanged, { notebookId: notebook.id, docId });
     return docId;
 }

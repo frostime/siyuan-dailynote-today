@@ -2,7 +2,11 @@
     import { Dialog, confirm, showMessage } from "siyuan";
     import { onDestroy, onMount } from "svelte";
     import { eventBus } from "@/event-bus";
-    import { dailyNoteViewLaneMinWidth, isDailyNoteViewLaneMinWidth } from "@/func/dailynote-view/settings";
+    import {
+        dailyNoteViewLaneMinWidth,
+        dailyNoteViewTileMinHeight,
+        isDailyNoteViewLength,
+    } from "@/func/dailynote-view/settings";
     import { settings } from "../global-status";
     import { DebugKit, i18n } from "../utils";
 
@@ -91,6 +95,14 @@
             key: "DailyNoteViewLaneMinWidth",
             value: dailyNoteViewLaneMinWidth(),
             placeholder: I18n.DailyNoteViewLaneMinWidth.placeholder,
+        },
+        {
+            type: "textinput",
+            title: I18n.DailyNoteViewTileMinHeight.title,
+            description: I18n.DailyNoteViewTileMinHeight.text,
+            key: "DailyNoteViewTileMinHeight",
+            value: dailyNoteViewTileMinHeight(),
+            placeholder: I18n.DailyNoteViewTileMinHeight.placeholder,
         },
         {
             type: "button",
@@ -239,11 +251,14 @@
     function onChanged({ detail }) {
         // console.log(detail);
         if (detail.key) {
-            if (detail.key === "DailyNoteViewLaneMinWidth") {
+            if (detail.key === "DailyNoteViewLaneMinWidth" || detail.key === "DailyNoteViewTileMinHeight") {
                 const value = `${detail.value}`.trim();
-                if (!isDailyNoteViewLaneMinWidth(value)) {
-                    resetSettingItemValue(detail.key, dailyNoteViewLaneMinWidth());
-                    showMessage(I18n.DailyNoteViewLaneMinWidth.invalid, 3000, 'error');
+                const fallback = detail.key === "DailyNoteViewLaneMinWidth"
+                    ? dailyNoteViewLaneMinWidth()
+                    : dailyNoteViewTileMinHeight();
+                if (!isDailyNoteViewLength(value)) {
+                    resetSettingItemValue(detail.key, fallback);
+                    showMessage(I18n[detail.key].invalid, 3000, 'error');
                     return;
                 }
                 resetSettingItemValue(detail.key, value);

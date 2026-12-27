@@ -13,6 +13,7 @@ class EventBus {
     EventUpdateAll = 'UpdateAll';
     EventSetting = 'UpdateSetting';
     EventSettingLoaded = 'SettingLoaded';
+    EventDailyNoteChanged = 'DailyNoteChanged';
 
     constructor() { }
 

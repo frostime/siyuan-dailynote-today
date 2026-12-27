@@ -28,7 +28,7 @@
                 background: false,
                 title: true,
                 gutter: true,
-                scroll: true,
+                scroll: false,
                 breadcrumb: true,
                 breadcrumbDocName: false,
             },
