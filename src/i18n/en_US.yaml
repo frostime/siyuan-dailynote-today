@@ -93,7 +93,10 @@ DailyNoteView:
   Restore: Restore
   RestoreGrid: Restore grid
   Retry: Retry
+  SectionExisting: With note
+  SectionMissing: Not created
   SpotlightDoubleClickHint: Double-click header to enlarge or restore
+  SwitchNotebookHint: Switch notebook for this date
   Today: Today
   Week: Week
   WheelScrub: Wheel

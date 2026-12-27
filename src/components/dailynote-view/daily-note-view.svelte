@@ -142,6 +142,28 @@
             : lane);
     }
 
+    function selectLaneNotebook(uid: string, notebook: Notebook, cell?: DailyNoteCell) {
+        const target = lanes.find((lane) => lane.uid === uid);
+        if (!target) return;
+        if (target.notebook.id === notebook.id) {
+            focusedUid = uid;
+            return;
+        }
+        const nextKey = laneKey(target.date, notebook.id);
+        const existing = lanes.find((lane) => lane.uid !== uid && lane.key === nextKey);
+        if (existing) {
+            focusedUid = existing.uid;
+            if (cell) {
+                lanes = lanes.map((lane) => lane.uid === existing.uid ? { ...lane, cell } : lane);
+            }
+            return;
+        }
+        lanes = lanes.map((lane) => lane.uid === uid
+            ? createLane(lane.uid, target.date, notebook, cell)
+            : lane);
+        focusedUid = uid;
+    }
+
     function jumpFocusedToday() {
         const current = focusedLane();
         if (!current) return;
@@ -308,6 +330,7 @@
                 on:openCalendar={enterCalendar}
                 on:focusLane={(event) => focusedUid = event.detail}
                 on:stepLaneDate={(event) => stepLaneDate(event.detail.uid, event.detail.offset)}
+                on:selectLaneNotebook={(event) => selectLaneNotebook(event.detail.uid, event.detail.notebook, event.detail.cell)}
                 on:jumpToday={jumpFocusedToday}
                 on:toggleSpotlight={(event) => toggleSpotlight(event.detail)}
                 on:spotlightRatio={(event) => patchState({ spotlightRatio: event.detail })}

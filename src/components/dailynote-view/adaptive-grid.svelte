@@ -28,6 +28,7 @@
         openCalendar: void;
         focusLane: string;
         stepLaneDate: { uid: string; offset: number };
+        selectLaneNotebook: { uid: string; notebook: Notebook; cell?: DailyNoteCell };
         jumpToday: void;
         toggleSpotlight: string;
         spotlightRatio: number;
@@ -198,6 +199,7 @@
                         {statusRevision}
                         on:focus={() => dispatch('focusLane', spotlightLane.uid)}
                         on:stepDate={(event) => dispatch('stepLaneDate', { uid: spotlightLane.uid, offset: event.detail })}
+                        on:selectNotebook={(event) => dispatch('selectLaneNotebook', { uid: spotlightLane.uid, notebook: event.detail.notebook, cell: event.detail.cell })}
                         on:toggleSpotlight={() => dispatch('toggleSpotlight', spotlightLane.uid)}
                         on:close={() => dispatch('closeLane', spotlightLane.uid)}
                         on:created={(event) => dispatch('created', event.detail)}
@@ -228,6 +230,7 @@
                             {statusRevision}
                             on:focus={() => dispatch('focusLane', lane.uid)}
                             on:stepDate={(event) => dispatch('stepLaneDate', { uid: lane.uid, offset: event.detail })}
+                            on:selectNotebook={(event) => dispatch('selectLaneNotebook', { uid: lane.uid, notebook: event.detail.notebook, cell: event.detail.cell })}
                             on:toggleSpotlight={() => dispatch('toggleSpotlight', lane.uid)}
                             on:close={() => dispatch('closeLane', lane.uid)}
                             on:created={(event) => dispatch('created', event.detail)}
@@ -252,6 +255,7 @@
                         {statusRevision}
                         on:focus={() => dispatch('focusLane', lane.uid)}
                         on:stepDate={(event) => dispatch('stepLaneDate', { uid: lane.uid, offset: event.detail })}
+                        on:selectNotebook={(event) => dispatch('selectLaneNotebook', { uid: lane.uid, notebook: event.detail.notebook, cell: event.detail.cell })}
                         on:toggleSpotlight={() => dispatch('toggleSpotlight', lane.uid)}
                         on:close={() => dispatch('closeLane', lane.uid)}
                         on:created={(event) => dispatch('created', event.detail)}

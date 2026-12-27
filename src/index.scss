@@ -797,12 +797,41 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    max-width: 10rem;
+    max-width: 11rem;
     padding: 2px 8px;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: var(--b3-theme-surface);
+    color: var(--b3-theme-on-background);
     font-size: var(--dnt-font-sm);
     font-weight: 600;
+}
+
+.dnt-view__nb-badge--btn {
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.dnt-view__nb-badge--btn:hover {
+    border-color: var(--b3-theme-primary-light);
+    background: var(--b3-theme-primary-lightest);
+}
+
+.dnt-view__nb-caret {
+    flex: 0 0 auto;
+    font-size: var(--dnt-font-xs);
+    color: var(--b3-theme-on-surface-light);
+    line-height: 1;
+}
+
+.dnt-view__menu-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-right: 8px;
+    flex-shrink: 0;
 }
 
 .dnt-view__nb-badge-text {

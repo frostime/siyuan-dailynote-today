@@ -1,8 +1,13 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte";
-    import { showMessage } from "siyuan";
-    import { createDailyNoteCell, resolveDailyNoteCell } from "@/func/dailynote-view";
-    import { dateKey, notebookAccentColor, weekdayBadgeLabel } from "@/func/dailynote-view/state";
+    import { Menu, showMessage } from "siyuan";
+    import {
+        buildCellFromIndexDocs,
+        createDailyNoteCell,
+        listDailyNoteIndex,
+        resolveDailyNoteCell,
+    } from "@/func/dailynote-view";
+    import { dateKey, notebookAccentColor, visibleNotebooks, weekdayBadgeLabel } from "@/func/dailynote-view/state";
     import { i18n } from "@/utils";
     import ProtyleHost from "./protyle-host.svelte";
     import MissingDailyNote from "./missing-daily-note.svelte";
@@ -22,6 +27,7 @@
     const dispatch = createEventDispatcher<{
         focus: void;
         stepDate: number;
+        selectNotebook: { notebook: Notebook; cell?: DailyNoteCell };
         toggleSpotlight: void;
         close: void;
         created: { laneKey: string; cell: DailyNoteCell };
@@ -33,6 +39,7 @@
     let resolvingKey = '';
     let creating = false;
     let failed = false;
+    let openingMenu = false;
     let lastRevision = statusRevision;
 
     $: accent = lane ? notebookAccentColor(lane.notebook.id) : '';
@@ -92,6 +99,76 @@
         return i18n.DailyNoteView.Duplicate;
     }
 
+    async function openNotebookMenu(event: MouseEvent) {
+        if (openingMenu || !lane) return;
+        const trigger = event.currentTarget as HTMLElement | null;
+        const rect = trigger?.getBoundingClientRect();
+        const targetDate = lane.date;
+        const currentNotebookId = lane.notebook.id;
+        openingMenu = true;
+        try {
+            const available = visibleNotebooks();
+            const allowed = new Set(available.map((nb) => nb.id));
+            const map = await listDailyNoteIndex(targetDate, targetDate, allowed);
+            const byNotebook = map.get(dateKey(targetDate));
+
+            const existing = available
+                .map((notebook) => ({ notebook, docs: byNotebook?.get(notebook.id) || [] }))
+                .filter((entry) => entry.docs.length > 0);
+            const missing = available.filter((notebook) => (byNotebook?.get(notebook.id)?.length || 0) === 0);
+
+            const menu = new Menu('dnt-view-lane-notebook');
+            if (existing.length > 0) {
+                menu.addItem({
+                    type: 'readonly',
+                    label: `${i18n.DailyNoteView.SectionExisting} (${existing.length})`,
+                });
+                for (const entry of existing) {
+                    const color = notebookAccentColor(entry.notebook.id, available);
+                    menu.addItem({
+                        label: entry.notebook.name,
+                        current: entry.notebook.id === currentNotebookId,
+                        accelerator: entry.docs.length > 1 ? `⚠ ${entry.docs.length}` : undefined,
+                        iconHTML: `<span class="dnt-view__menu-dot"><span class="dnt-view__dot" style="background: ${color};"></span></span>`,
+                        click: () => dispatch('selectNotebook', {
+                            notebook: entry.notebook,
+                            cell: buildCellFromIndexDocs(entry.docs),
+                        }),
+                    });
+                }
+            }
+
+            if (existing.length > 0 && missing.length > 0) {
+                menu.addSeparator();
+            }
+
+            if (missing.length > 0) {
+                menu.addItem({
+                    type: 'readonly',
+                    label: `${i18n.DailyNoteView.SectionMissing} (${missing.length})`,
+                });
+                for (const notebook of missing) {
+                    const color = notebookAccentColor(notebook.id, available);
+                    menu.addItem({
+                        label: notebook.name,
+                        current: notebook.id === currentNotebookId,
+                        iconHTML: `<span class="dnt-view__menu-dot"><span class="dnt-view__dot dnt-view__dot--hollow" style="border-color: ${color};"></span></span>`,
+                        click: () => dispatch('selectNotebook', { notebook }),
+                    });
+                }
+            }
+
+            menu.open({
+                x: rect ? rect.left : event.clientX,
+                y: rect ? rect.bottom + 4 : event.clientY,
+            });
+        } catch (error) {
+            console.error(error);
+        } finally {
+            openingMenu = false;
+        }
+    }
+
     $: if (lane?.key && lane.cell && lane.key !== resolvedKey) {
         cell = lane.cell;
         resolvedKey = lane.key;
@@ -128,10 +205,16 @@
             {#if spotlighted}
                 <span class="dnt-view__spot-pill">{i18n.DailyNoteView.Enlarged}</span>
             {/if}
-            <span class="dnt-view__nb-badge" title={lane.notebook.name}>
+            <button
+                class="dnt-view__nb-badge dnt-view__nb-badge--btn"
+                title={i18n.DailyNoteView.SwitchNotebookHint}
+                on:click|stopPropagation={openNotebookMenu}
+                on:dblclick|stopPropagation
+            >
                 <span class="dnt-view__dot" style="background: {accent};"></span>
                 <span class="dnt-view__nb-badge-text">{lane.notebook.name}</span>
-            </span>
+                <span class="dnt-view__nb-caret">▾</span>
+            </button>
 
             <div class="dnt-view__lane-datewrap">
                 {#if showDateStep}

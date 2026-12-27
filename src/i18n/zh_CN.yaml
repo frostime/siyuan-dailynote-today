@@ -82,7 +82,10 @@ DailyNoteView:
   Restore: 还原
   RestoreGrid: 还原网格
   Retry: 重试
+  SectionExisting: 当日已有
+  SectionMissing: 当日未创建
   SpotlightDoubleClickHint: 双击标题栏可放大或还原
+  SwitchNotebookHint: 切换同日其他笔记本
   Today: 今日
   Week: 周
   WheelScrub: 滚轮

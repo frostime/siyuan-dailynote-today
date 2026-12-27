@@ -73,7 +73,10 @@ interface I18n {
         Restore: string;
         RestoreGrid: string;
         Retry: string;
+        SectionExisting: string;
+        SectionMissing: string;
         SpotlightDoubleClickHint: string;
+        SwitchNotebookHint: string;
         Today: string;
         Week: string;
         WheelScrub: string;
