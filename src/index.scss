@@ -14,8 +14,21 @@
 }
 
 .dnt-view {
+    // Align with SiYuan UI typography: 14px base (b3-list-item / b3-button), 12px secondary (.ft__smaller).
+    --dnt-font-base: 14px;
+    --dnt-font-sm: 13px;
+    --dnt-font-xs: 12px;
     position: relative;
     overflow: hidden;
+    font-family: var(--b3-font-family);
+    font-size: var(--dnt-font-base);
+    line-height: 1.5;
+
+    button,
+    input,
+    select {
+        font-family: inherit;
+    }
 }
 
 .dnt-view__workspace {
@@ -65,6 +78,7 @@
 .dnt-view__datenav-label {
     min-width: 7rem;
     padding: 0 6px;
+    font-size: var(--dnt-font-base);
     font-weight: 600;
     text-align: center;
     white-space: nowrap;
@@ -81,21 +95,21 @@
     border-radius: 6px;
     background: var(--b3-theme-background);
     color: var(--b3-theme-on-surface);
-    font-size: 14px;
+    font-size: var(--dnt-font-base);
     line-height: 1;
     cursor: pointer;
 }
 
 .dnt-view__iconbtn--sm {
-    width: 24px;
-    height: 24px;
-    font-size: 13px;
+    width: 26px;
+    height: 26px;
+    font-size: var(--dnt-font-sm);
 }
 
 .dnt-view__iconbtn--xs {
-    width: 21px;
-    height: 21px;
-    font-size: 12px;
+    width: 22px;
+    height: 22px;
+    font-size: var(--dnt-font-xs);
 }
 
 .dnt-view__iconbtn--ghost {
@@ -122,7 +136,7 @@
     border-radius: 5px;
     background: transparent;
     color: var(--b3-theme-on-surface);
-    font-size: 0.85rem;
+    font-size: var(--dnt-font-sm);
     cursor: pointer;
 }
 
@@ -135,13 +149,13 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 24px;
-    padding: 0 8px;
+    height: 26px;
+    padding: 0 9px;
     border: 1px solid var(--b3-theme-surface-lighter);
     border-radius: 999px;
     background: var(--b3-theme-background);
     color: var(--b3-theme-on-surface);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-sm);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -165,7 +179,7 @@
 
 .dnt-view__ctx-label {
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-xs);
 }
 
 .dnt-view__seg {
@@ -178,21 +192,21 @@
 }
 
 .dnt-view__seg button {
-    height: 22px;
+    height: 24px;
     padding: 0 9px;
     border: 0;
     border-radius: 5px;
     background: transparent;
     color: var(--b3-theme-on-surface);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-sm);
     white-space: nowrap;
     cursor: pointer;
 }
 
 .dnt-view__seg--compact button {
-    height: 21px;
-    padding: 0 7px;
-    font-size: 0.78rem;
+    height: 22px;
+    padding: 0 8px;
+    font-size: var(--dnt-font-sm);
 }
 
 .dnt-view__seg button:hover {
@@ -246,7 +260,7 @@
 .dnt-view__rail-calbtn {
     flex: 1 1 auto;
     height: 26px;
-    font-size: 0.82rem;
+    font-size: var(--dnt-font-sm);
     padding: 0 8px;
 }
 
@@ -277,7 +291,7 @@
 }
 
 .dnt-view__minical-dow {
-    font-size: 0.7rem;
+    font-size: var(--dnt-font-xs);
     color: var(--b3-theme-on-surface-light);
     padding-bottom: 2px;
 }
@@ -292,7 +306,7 @@
     border-radius: 5px;
     background: transparent;
     color: var(--b3-theme-on-background);
-    font-size: 0.75rem;
+    font-size: var(--dnt-font-xs);
     cursor: pointer;
 }
 
@@ -379,12 +393,12 @@
 }
 
 .dnt-view__matrix-datecol {
-    flex: 0 0 56px;
+    flex: 0 0 62px;
     position: sticky;
     left: 0;
     z-index: 2;
     padding-left: 3px;
-    font-size: 0.72rem;
+    font-size: var(--dnt-font-xs);
     color: var(--b3-theme-on-surface-light);
     background: inherit;
 }
@@ -400,7 +414,7 @@
     border-radius: 4px;
     background: transparent;
     color: var(--b3-theme-on-surface);
-    font-size: 0.72rem;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
     cursor: pointer;
 }
@@ -428,7 +442,7 @@
 }
 
 .dnt-view__matrix-datebtn {
-    flex: 0 0 56px;
+    flex: 0 0 62px;
     position: sticky;
     left: 0;
     z-index: 1;
@@ -437,7 +451,7 @@
     border-radius: 4px;
     background: inherit;
     color: var(--b3-theme-on-surface);
-    font-size: 0.74rem;
+    font-size: var(--dnt-font-xs);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -498,8 +512,9 @@
 
 .dnt-view__matrix-cell--dup::after {
     content: '!';
-    font-size: 10px;
+    font-size: var(--dnt-font-xs);
     font-weight: 800;
+    line-height: 1;
     color: #fff;
 }
 
@@ -528,13 +543,13 @@
     justify-content: space-between;
     gap: 6px;
     padding: 6px 5px 2px;
-    font-size: 0.74rem;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
     color: var(--b3-theme-on-surface-light);
 }
 
 .dnt-view__feed-day-openall {
-    font-size: 0.72rem;
+    font-size: var(--dnt-font-xs);
     padding: 1px 5px;
     color: var(--b3-theme-primary);
 }
@@ -573,7 +588,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-base);
     font-weight: 600;
 }
 
@@ -581,7 +596,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.75rem;
+    font-size: var(--dnt-font-xs);
     color: var(--b3-theme-on-surface-light);
 }
 
@@ -599,7 +614,7 @@
     padding: 10px 6px;
     text-align: center;
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-xs);
 }
 
 // ── Main stage, adaptive grid & spotlight ────────────────────────────────────
@@ -622,14 +637,14 @@
     padding: 6px 10px;
     border-bottom: 1px solid var(--b3-theme-surface-lighter);
     background: var(--b3-theme-background);
-    min-height: 36px;
+    min-height: 38px;
     flex-wrap: wrap;
 }
 
 .dnt-view__stage-date {
     padding: 0 4px;
     font-weight: 600;
-    font-size: 0.84rem;
+    font-size: var(--dnt-font-sm);
     white-space: nowrap;
 }
 
@@ -637,7 +652,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.82rem;
+    font-size: var(--dnt-font-sm);
     color: var(--b3-theme-on-surface-light);
 }
 
@@ -646,9 +661,9 @@
 }
 
 .dnt-view__add-split {
-    height: 24px;
+    height: 26px;
     padding: 0 9px;
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-sm);
 }
 
 .dnt-view__stage-body {
@@ -760,7 +775,7 @@
     padding: 5px 8px;
     border-bottom: 1px solid var(--b3-theme-surface-lighter);
     background: var(--b3-theme-background);
-    min-height: 34px;
+    min-height: 36px;
     user-select: none;
 }
 
@@ -774,7 +789,7 @@
     border-radius: 4px;
     background: var(--b3-theme-primary);
     color: var(--b3-theme-on-primary, #fff);
-    font-size: 0.72rem;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
 }
 
@@ -786,7 +801,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--b3-theme-surface);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-sm);
     font-weight: 600;
 }
 
@@ -805,12 +820,12 @@
 
 .dnt-view__lane-date {
     font-weight: 600;
-    font-size: 0.82rem;
+    font-size: var(--dnt-font-sm);
     white-space: nowrap;
 }
 
 .dnt-view__lane-dow {
-    font-size: 0.76rem;
+    font-size: var(--dnt-font-xs);
     color: var(--b3-theme-on-surface-light);
     white-space: nowrap;
 }
@@ -821,7 +836,7 @@
     border-radius: 999px;
     background: var(--b3-theme-surface);
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.74rem;
+    font-size: var(--dnt-font-xs);
 }
 
 .dnt-view__status--single {
@@ -851,22 +866,23 @@
     height: 100%;
 }
 
-// Compact tile density: tighten padding & hide redundant breadcrumb without touching coordinate zoom/scale.
-// Keep 28px left padding so SiYuan's block gutter stays unobstructed.
+// Compact tile density: hide redundant breadcrumb, tighten padding (keeping 28px left for block gutter),
+// and scale only the doc title input relatively without overriding the user's editor body font size.
 .dnt-view__lane--compact .protyle-breadcrumb {
     display: none;
 }
 
 .dnt-view__lane--compact .protyle-title {
     margin: 8px 16px 4px 28px !important;
-    font-size: 1.15em !important;
+}
+
+.dnt-view__lane--compact .protyle-title__input {
+    font-size: 1.35em !important;
 }
 
 .dnt-view__lane--compact .protyle-wysiwyg {
     padding-left: 28px !important;
     padding-right: 16px !important;
-    font-size: 0.9rem;
-    line-height: 1.55;
 }
 
 .dnt-view__empty {
@@ -926,7 +942,7 @@
 .dnt-view__back-btn {
     height: 26px;
     padding: 0 10px;
-    font-size: 0.82rem;
+    font-size: var(--dnt-font-sm);
 }
 
 .dnt-view__cal-filters {
@@ -991,12 +1007,14 @@
 
 .dnt-view__calendar-dow {
     min-height: auto;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
     color: var(--b3-theme-on-surface-light);
     background: var(--b3-theme-surface);
 }
 
 .dnt-view__calendar-date {
+    font-size: var(--dnt-font-base);
     font-weight: 600;
 }
 
@@ -1017,7 +1035,7 @@
     border-radius: 5px;
     background: var(--b3-theme-surface);
     color: var(--b3-theme-on-background);
-    font-size: 0.78rem;
+    font-size: var(--dnt-font-sm);
     text-align: left;
     cursor: pointer;
 }
@@ -1046,7 +1064,7 @@
 
 .dnt-view__calendar-more {
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.75rem;
+    font-size: var(--dnt-font-xs);
 }
 
 .dnt-view__calendar-grid--week {
@@ -1081,12 +1099,12 @@
 
 .dnt-view__week-card-dow {
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.78rem;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
 }
 
 .dnt-view__week-card-date {
-    font-size: 1rem;
+    font-size: 16px;
     font-weight: 700;
 }
 
@@ -1096,7 +1114,7 @@
     border-radius: 999px;
     background: var(--b3-theme-primary);
     color: var(--b3-theme-on-primary, #fff);
-    font-size: 0.72rem;
+    font-size: var(--dnt-font-xs);
     font-weight: 600;
 }
 
@@ -1113,7 +1131,7 @@
     border-radius: 8px;
     background: var(--b3-theme-background);
     color: var(--b3-theme-on-background);
-    font-size: 1rem;
+    font-size: 16px;
     cursor: pointer;
 }
 
@@ -1128,7 +1146,7 @@
     top: 10px;
     right: 12px;
     color: var(--b3-theme-on-surface-light);
-    font-size: 0.8rem;
+    font-size: var(--dnt-font-xs);
 }
 
 .dnt-view__peek-drawer {
@@ -1196,6 +1214,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    font-size: var(--dnt-font-base);
 }
 
 .dnt-view__peek-daysnip {
@@ -1203,7 +1222,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.78rem;
+    font-size: var(--dnt-font-xs);
     color: var(--b3-theme-on-surface-light);
 }
 
