@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-28
+
+### Added
+
+- 日记视图可拖拽调宽、可隐藏的左侧导航栏，集成迷你月历、二维「矩阵」视图与仅列已有日记的「摘要」视图（支持向更早日期增量加载与摘要滚轮快翻）
+- 日记视图多篇焦点分栏与一键半屏放大，卡片标题栏支持同日分节切换其他笔记本，矩阵日期、摘要与日历支持一键展开当日全部已有日记
+- 大日历视图右侧可调宽编辑抽屉，点击日记标签可原地读写并送入写作台，点击空白日期可查看或创建当日全部笔记本的日记
+- 「日记视图卡片最小高度」设置项，与最小宽度联动控制多篇日记横排、自动折行网格与纵向滚动
+- 外部新建、删除或同步日记时自动刷新日记视图索引及已打开的未创建卡片，并支持手动刷新
+
+### Changed
+
+- 日记视图以「写作台 + 大日历」替代旧版单日/时间轴模式切换、笔记状态下拉与右下角悬浮参数控件，默认启用多格紧凑排版并对齐思源 UI 字体规范
+
+### Fixed
+
+- iOS App 与浏览器预约块解析单数月/日（如 3 月 15 日的“后天”）时误判为无效日期导致无法预约 ([#188](https://github.com/frostime/siyuan-dailynote-today/issues/188))
+- 日记视图嵌入编辑器在多格模式下同时出现动态滑条与原生双滚动条
+
 ## [1.11.0] - 2026-12-09
 
 ### Changed
@@ -355,7 +374,9 @@ Setting 面板中加入了「更新笔记本状态」，用于替代 Ctrl+Alt+U�
 3. 下拉选项框为各个笔记本提供「是否已经创建了今天的日记」的标识
 4. 当笔记本有更新（打开/关闭创建笔记本）的时候，请按快捷键「ctrl+alt+u」更新状态
 
-[Unreleased]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.11.0...v1.12.0
+[1.11.0]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.9.3...v1.10.0
 [1.9.2]: https://github.com/frostime/siyuan-dailynote-today/compare/v1.9.1...v1.9.2
 [1.9.0]: https://github.com/frostime/siyuan-dailynote-today/releases/tag/v1.9.0

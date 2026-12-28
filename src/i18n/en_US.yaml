@@ -52,42 +52,55 @@ DeReserveMenu:
   Success: Cancel reservation success!
   name: Cancel Reservation
 DailyNoteView:
-  AllNotebooks: All notebooks
-  Apply: Apply
-  Calendar: Calendar
-  Cancel: Cancel
-  Content: Content
+  AddSplit: Split
+  AddToSplit: Add to Split
+  All: All
+  BackToRecent: Back to recent
+  BackToWorkspace: Back to Workspace
+  BigCalendar: 📅 Calendar
+  CloseTile: Close pane
+  Compact: Compact
+  CompactHint: Tighten Protyle padding and hide duplicate breadcrumb in multi-tile mode
   CreateDailyNote: Create Daily Note
   CreateFailed: Failed to create Daily Note. Please try again.
   Creating: Creating…
-  Daily: Daily
-  DailyHint: Keep dates without a Daily Note
+  DateColumn: Date
   Duplicate: Duplicate
   DuplicateHint: This date and notebook have multiple Daily Notes. The earliest-created document is shown by default
-  ExistingOnly: Existing only
-  ExistingOnlyHint: Skip dates without a Daily Note
-  HasContent: with notes
+  EditHere: Edit here
+  Enlarge: Enlarge
+  EnlargeHalf: Enlarge this note to half the stage
+  Enlarged: Enlarged
+  Feed: Feed
+  FocusedTileHint: Focused pane (click left rail to replace)
+  HideNav: Hide sidebar
+  LoadEarlier: Load earlier 30 days
+  Matrix: Matrix
   Missing: Missing
   MissingHint: Browsing does not create a document; only this button writes
   Month: Month
-  NotebookStatus: Note status
-  Open: Open
+  NavRail: Sidebar
+  NoExistingNotes: No Daily Notes in this range
+  OpenAllOfDay: Open all existing notes of this day
+  OpenDayAllShort: Open all
   OpenDuplicateDocs: Open duplicate docs
+  OpenInFocused: Open in focused pane
+  OpenInNewSplit: Open in new split pane
+  OpenInWorkspace: Open in Workspace
   OpenView: Open Daily Note View
-  SearchNotebooks: Search notebooks…
-  SelectMonth: Select a month
-  Selected: selected
-  Single: Single
-  SingleDay: Day
-  SingleDayHint: Keep one date and view selected notebooks
-  Timeline: Timeline
-  TimelineHint: Keep one notebook and browse dates
-  Today: Today
-  Multi: Multiple
-  NoExistingNotes: This notebook has no Daily Notes
+  Refresh: Refresh Daily Notes
+  ResizeHint: Drag to resize
+  Restore: Restore
+  RestoreGrid: Restore grid
   Retry: Retry
-  SwitchToDaily: Switch to Daily to choose a date and create one
+  SectionExisting: With note
+  SectionMissing: Not created
+  SpotlightDoubleClickHint: Double-click header to enlarge or restore
+  SwitchNotebookHint: Switch notebook for this date
+  Today: Today
   Week: Week
+  WheelScrub: Wheel
+  WheelScrubHint: Scroll over the Feed list to step through notes (or hold Alt + wheel)
   Year: Year
   exists: Exists
   title: Daily Note View
@@ -174,10 +187,15 @@ Setting:
       if blank
     title: Default Notebook ID
   DailyNoteViewLaneMinWidth:
-    invalid: Please enter a valid CSS length, e.g. 30rem, 360px, 30em, 50vw, 80%
-    placeholder: e.g. 30rem or 360px
-    text: Minimum width for each lane in Daily Note View multi-lane note mode. Supports px, rem, em, vw, %
-    title: Daily Note View lane min width
+    invalid: Please enter a valid CSS length, e.g. 360px, 24rem, 30em, 50vw, 50%
+    placeholder: e.g. 360px or 24rem
+    text: Minimum width per card in Daily Note View. Renders columns when all cards fit horizontally, otherwise wraps into a grid
+    title: Daily Note View card min width
+  DailyNoteViewTileMinHeight:
+    invalid: Please enter a valid CSS length, e.g. 260px, 18rem, 30vh
+    placeholder: e.g. 260px or 18rem
+    text: Minimum row height in Daily Note View grid mode. Locks row height and enables vertical scrolling when rows get shorter
+    title: Daily Note View card min height
   DisableAutoCreateOnMobile:
     text: This feature is mainly to avoid the problem of inconvenient handling when
       generating conflict diaries in mobile; if this option is turned on, "Open Today's
