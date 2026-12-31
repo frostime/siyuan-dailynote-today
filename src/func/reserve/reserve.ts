@@ -232,7 +232,18 @@ export async function reserveBlock(blockId) {
     let matchedText: MatchedText = undefined;
     let resDate: Date = null;
     let resIndex: number = Infinity;
-    if (settings.get('AutoMatchReservationDate')) {
+    const autoMatch = settings.get('AutoMatchReservationDate');
+    if (autoMatch && settings.get('OnlyMatchTaggedReservationDate')) {
+        // Only explicit dates should prefill the picker in this mode.
+        for (const match of kramdown.matchAll(/(?<![\w@])@(\d{4})-(\d{2})-(\d{2})(?!\w|[.\/-]\d)/g)) {
+            const date = parseLocalCalendarDate(match[1], match[2], match[3]);
+            if (date) {
+                resDate = date;
+                matchedText = { text: match[0], index: match.index };
+                break;
+            }
+        }
+    } else if (autoMatch) {
         //匹配日期正则表达式
         for (let rule of DatePatternRules) {
             //find

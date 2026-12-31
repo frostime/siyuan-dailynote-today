@@ -245,6 +245,9 @@ Setting:
   AutoMatchReservationDate:
     text: When disabled, skip date recognition in the block and force the reservation confirmation window so you can select a date manually.
     title: Automatically recognize reservation dates
+  OnlyMatchTaggedReservationDate:
+    title: Only recognize tagged reservation dates
+    text: When automatic recognition is on, look only for dates like @2028-03-15. If no valid @YYYY-MM-DD date is found, select a date manually.
   PopupReserveDialog:
     text: Automatically displays a confirmation window when reserving a block to ensure
       the date is correct.
