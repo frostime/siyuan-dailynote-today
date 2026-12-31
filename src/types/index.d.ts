@@ -155,6 +155,7 @@ type SettingKey =
     | 'IconPosition'
     | 'ExpandGutterMenu'
     | 'AutoMatchReservationDate'
+    | 'OnlyMatchTaggedReservationDate'
     | 'PopupReserveDialog'
     | 'HighlightResv'
     | 'DailyNoteViewLaneMinWidth'

@@ -170,6 +170,13 @@
         },
         {
             type: "checkbox",
+            title: I18n.OnlyMatchTaggedReservationDate.title,
+            description: I18n.OnlyMatchTaggedReservationDate.text,
+            key: "OnlyMatchTaggedReservationDate",
+            value: settings.get("OnlyMatchTaggedReservationDate"),
+        },
+        {
+            type: "checkbox",
             title: I18n.PopupReserveDialog.title,
             description: I18n.PopupReserveDialog.text,
             key: "PopupReserveDialog",

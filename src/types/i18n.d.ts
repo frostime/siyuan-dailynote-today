@@ -148,6 +148,10 @@ interface I18n {
             text: string;
             title: string;
         };
+        OnlyMatchTaggedReservationDate: {
+            text: string;
+            title: string;
+        };
         AutoMatchReservationDate: {
             text: string;
             title: string;

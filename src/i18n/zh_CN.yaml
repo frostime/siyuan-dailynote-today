@@ -216,6 +216,9 @@ Setting:
   AutoMatchReservationDate:
     text: 关闭后跳过块文本中的日期识别，并强制打开预约确认窗口以手动选择日期
     title: 自动识别预约日期
+  OnlyMatchTaggedReservationDate:
+    title: 只识别带 @ 的预约日期
+    text: 自动识别开启时，只识别 @YYYY-MM-DD 格式的日期，例如 @2028-03-15。未找到有效标记时，请手动选择日期。
   PopupReserveDialog:
     text: 预约块的时候自动弹出确认窗口, 确保日期无误
     title: 预约块时弹出确认窗口

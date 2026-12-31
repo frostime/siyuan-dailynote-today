@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 预约块可选只识别 `@YYYY-MM-DD` 格式的日期，避免将正文中的其他数字误作预约日期。
+
 ## [1.12.0] - 2026-12-28
 
 ### Added
